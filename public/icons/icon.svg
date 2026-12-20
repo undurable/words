@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The time line wearing away above a blinking caret. Everything sits
+       inside the central 60%, so the same art works as a maskable icon. -->
+  <rect width="512" height="512" fill="#E7ECED"/>
+  <rect x="128" y="176" width="208" height="14" fill="#C23B22"/>
+  <rect x="128" y="176" width="256" height="14" fill="#C23B22" opacity="0.25"/>
+  <rect x="128" y="236" width="12" height="104" fill="#15252C"/>
+</svg>
