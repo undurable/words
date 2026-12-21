@@ -94,9 +94,9 @@ Blocking `beforeinput` delete events alone is not enough on Android and iOS keyb
 ## 7. Data model
 
 ```ts
-type Settings = { locale: 'it' | 'en'; defaultDurationSec: 120 | 600; reminderTime?: string }; // 'HH:mm'
+type Settings = { locale: 'it' | 'en'; defaultDurationSec: 120 | 600; reminderTime?: string; seedDecay?: boolean }; // reminderTime 'HH:mm'; seedDecay: M3 opt-in
 type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; scaffold: string; updatedAt: number }; // updatedAt: last autosave, ends the session clock on recovery
-type Seed = { id: string; text: string; createdAt: number; sourceSessionId: string };
+type Seed = { id: string; text: string; createdAt: number; renewedAt: number; sourceSessionId: string }; // renewedAt: last visit, decay counts from here (createdAt for older seeds)
 type AppState = { nextLine: string | null; seeds: Seed[]; settings: Settings };
 ```
 
@@ -173,6 +173,18 @@ Accessibility: the writing textarea has an `aria-label` that says text cannot be
 | reminder.added | Apri il file e conferma: il calendario te lo ricorderà ogni giorno alle {time}. |
 | reminder.eventSummary | Undurable Words |
 | reminder.eventDescription | Una riga, anche imperfetta. |
+| seeds.link, seeds.title | Semi |
+| seeds.help | Le frasi che hai tenuto, la più recente in alto. Toccane una per rileggerla. |
+| seeds.empty | Ancora nessun seme. Alla fine di ogni sessione puoi tenerne uno. |
+| seeds.restart | Riparti da qui |
+| seeds.back | Torna indietro |
+| seeds.decay | Lascia sfumare i semi che non rileggi |
+| seeds.decayHelp | Un seme non riletto si accorcia: dopo 7 giorni ne resta una parte, dopo 21 qualche parola. Non sparisce mai, e rileggerlo lo fa tornare intero. |
+| seeds.export | Esporta i semi (.json) |
+| seeds.import | Importa semi (.json) |
+| seeds.imported.one / .other | 1 seme importato. / {n} semi importati. |
+| seeds.importNone | Nessun seme nuovo nel file. |
+| seeds.importError | Questo file non contiene semi di Undurable Words. |
 
 Micro-prompts:
 
@@ -192,28 +204,34 @@ Micro-prompts:
   - \[Aggiungi al calendario\] hands over `undurable-words-promemoria.ics` (through `platform.saveTextFile`, `text/calendar`): one `VEVENT` with a stable UID, `DTSTART` at the chosen floating local time (today if still ahead, else tomorrow), `RRULE:FREQ=DAILY`, 10 minutes, an alarm at start, and the app URL in `URL` and `DESCRIPTION`. Summary ‘Undurable Words’, description ‘Una riga, anche imperfetta.’ (no guilt, P6). The chosen time is stored in `Settings.reminderTime`.
   - From then on the calendar owns the reminder: the user changes or removes it there. Importing the file again updates the same event (same UID) in calendars that honor it.
   - Decision gate: a PWA cannot schedule local notifications. The calendar event meets the requirement with no server and no store; the Capacitor shell (section 13) stays available if in-app notifications become necessary.
-- **M3** Undurable decay of kept seeds, opt-in: a seed that is not revisited shrinks over days (sentence, then clause, then keywords). Rewriting or re-reading it renews it. Never punitive.
-- **M4** JSON export and import of seeds. Sync stays out of scope.
+- **M3** Undurable decay of kept seeds, opt-in: a seed that is not revisited shrinks over days (sentence, then clause, then keywords). Rewriting or re-reading it renews it. Never punitive. Decided 2026-12-20:
+  - A ‘Semi’ page lists the kept seeds, newest first, with their date. It opens from a quiet ‘Semi’ link on `End` (beside ‘Fatto’; going back returns to `End` with the session intact) and on `Write` before the first keystroke (it disappears with the chips). The app still opens on the writing surface (P1).
+  - Decay is off until the user ticks ‘Lascia sfumare i semi che non rileggi’ on that page. With it on, a seed unvisited for 7 days shows its first clause (up to the first `,` `;` `:` or dash, else the first half of the words, followed by `…`; seeds of three words or fewer stay whole); after 21 days its three longest words in original order, joined by ` · `. It stops there and is never deleted. Decayed seeds are shown muted and italic, without Markdown.
+  - The full text is always kept. Tapping a seed shows it whole and renews it (re-reading). ‘Riparti da qui’ under an open seed makes it the scaffold of the next session and renews it (rewriting).
+  - No counters, no warnings, no ‘you lost’ messages (P6).
+- **M4** JSON export and import of seeds. Sync stays out of scope. On the ‘Semi’ page:
+  - ‘Esporta i semi (.json)’ saves `undurable-words-semi-YYYY-MM-DD.json`: `{ "format": "undurable-words/seeds", "version": 1, "exportedAt": ISO, "seeds": Seed[] }`. Only seeds: no session text, settings or flags.
+  - ‘Importa semi (.json)’ reads such a file and merges by `id`: new seeds are added; an existing seed keeps its text and takes the most recent `renewedAt`. Missing optional fields are filled (`id` generated, `createdAt` now, `renewedAt` = `createdAt`, `sourceSessionId` ‘import’). A file that is not a seeds export, or a seed without text, is rejected with ‘Questo file non contiene semi di Undurable Words.’ The result is announced: ‘N semi importati.’ or ‘Nessun seme nuovo nel file.’
 
 ## 11. Open decisions
 
 - Availability of words.undurable.com and the undurable/words repository, plus a trademark check on the name.
 - Default copy language at launch, Italian or English.
 - Guard on a textarea or a contenteditable surface (section 5).
-- Whether seeds are browsable in v1 (a ‘Semi’ list) or only shown at `End`.
 - Whether to keep a local, private session log (no streaks) for a gentle rhythm view.
 
 Decided:
 
 - 2026-12-20: each session can be downloaded as a `.txt` file from the `End` screen (section 4). The app still keeps no session text.
 - 2026-12-20: the `End` screen can also copy the session text (text only) to the clipboard (section 4).
+- 2026-12-20 (M3, M4): seeds are browsable on a ‘Semi’ page (section 10), where decay is opted into and seeds are exported and imported. Decay at 7 and 21 days; re-reading or restarting from a seed renews it.
 - 2026-12-20 (M2): the daily reminder is a recurring calendar event (`.ics`), not a push server or a Capacitor shell. It is offered on the first completed session’s `End`; the install invitation moves to the second one, so each `End` shows at most one invitation.
 - 2026-12-20: Markdown support. Live styling while writing (section 4, Write) and a `.md` download in place of the `.txt` (section 4, End).
 - 2026-12-20 (M1): the install invitation is shown on the `End` screen of the first completed session only, whether or not the user acts on it. The manifest has one `theme_color` and `background_color` (the light `bg`); `index.html` sets `theme-color` per color scheme. The time line keeps moving under `prefers-reduced-motion`, because it carries information.
 
 ## 12. Test plan
 
-**Unit:** the fade function at boundary distances; sentence splitting for `it` and `en` with abbreviations and ellipses; the guard reducer (delete, replace, composition); timer remaining time across a suspended clock; the Markdown file builder (file name, content order, with and without a kept seed); the Markdown parser (inline pairs, unclosed markers while typing, snake_case, blocks) and its per-word fade; the reminder `.ics` builder (first occurrence, RFC 5545 escaping and 75-octet folding, daily rule).
+**Unit:** the fade function at boundary distances; sentence splitting for `it` and `en` with abbreviations and ellipses; the guard reducer (delete, replace, composition); timer remaining time across a suspended clock; the Markdown file builder (file name, content order, with and without a kept seed); the Markdown parser (inline pairs, unclosed markers while typing, snake_case, blocks) and its per-word fade; the reminder `.ics` builder (first occurrence, RFC 5545 escaping and 75-octet folding, daily rule); seed decay (stage boundaries, opt-in, renewal, first clause, keywords, Markdown stripped); the seeds export (round trip, defaults, rejection, merge by id).
 
 **E2E (Playwright, mobile viewport):**
 
@@ -229,6 +247,9 @@ Decided:
 10. Reduced motion makes the dissolve instant.
 11. Typed Markdown is styled live (heading, bold, italic, list, quote) while the textarea value is unchanged.
 12. The first `End` offers the reminder; the `.ics` has the chosen time and a daily rule; it is not offered again.
+13. ‘Semi’ opens from `Write` (before typing) and `End`; going back returns to `End`; ‘Riparti da qui’ makes the seed the scaffold.
+14. With decay on, a seed unvisited for 30 days shows keywords, reading renews it, 8 more days show its first clause; with decay off nothing changes.
+15. Seeds export to JSON (no session text) and import in a fresh browser; importing again adds nothing; an invalid file is rejected.
 
 ## 13. Distribution and install
 

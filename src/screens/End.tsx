@@ -19,10 +19,11 @@ type Props = {
   /** One invitation at most per End: the reminder first, then installing. */
   invite: { kind: 'reminder' } | { kind: 'install'; mode: Exclude<InstallMode, null> } | null;
   onReminder: (time: string) => void;
+  onOpenSeeds: () => void;
   onDone: () => void;
 };
 
-export function End({ nextLine, seed, stats, text, file, invite, onReminder, onDone }: Props) {
+export function End({ nextLine, seed, stats, text, file, invite, onReminder, onOpenSeeds, onDone }: Props) {
   const { t } = useI18n();
   const [downloaded, setDownloaded] = useState(false);
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -84,6 +85,9 @@ export function End({ nextLine, seed, stats, text, file, invite, onReminder, onD
         <div className="row">
           <button className="btn" type="button" onClick={onDone}>
             {t(import.meta.env.DEV ? 'end.tomorrow' : 'end.done')}
+          </button>
+          <button className="link" type="button" onClick={onOpenSeeds}>
+            {t('seeds.link')}
           </button>
         </div>
       </div>

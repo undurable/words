@@ -6,6 +6,8 @@ export type Settings = {
   locale: Locale;
   defaultDurationSec: 120 | 600;
   reminderTime?: string; // 'HH:mm'
+  /** M3, opt-in: seeds not revisited shrink over days. */
+  seedDecay?: boolean;
 };
 
 export type Draft = {
@@ -23,6 +25,8 @@ export type Seed = {
   id: string;
   text: string;
   createdAt: number;
+  /** Last visit (read or restarted from); decay counts from here. */
+  renewedAt: number;
   sourceSessionId: string;
 };
 

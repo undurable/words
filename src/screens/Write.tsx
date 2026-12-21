@@ -19,6 +19,7 @@ type Props = {
   onFinish: (result: WriteResult) => void;
   /** Autosave of the session in progress (spec §6). */
   onDraft: (draft: Draft) => void;
+  onOpenSeeds: () => void;
 };
 
 const EXTENSION_SEC = 300;
@@ -34,7 +35,7 @@ const CHIPS: { sec: number; key: StringKey; devOnly?: boolean }[] = [
 const DELETE_INPUT = /^(deleteContent|deleteWord|deleteSoft|deleteHard|deleteBy|history)/;
 const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 
-export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFinish, onDraft }: Props) {
+export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFinish, onDraft, onOpenSeeds }: Props) {
   const { t, locale } = useI18n();
   const [text, setText] = useState('');
   const [duration, setDuration] = useState(defaultDurationSec);
@@ -311,9 +312,14 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
         {!started && (
           <div className="hints">
             <span>{t('hint.start')}</span>
-            <button className="chip" type="button" onClick={() => showPrompt(0)}>
-              {t('btn.stuck')}
-            </button>
+            <span className="hint-actions">
+              <button className="link" type="button" onClick={onOpenSeeds}>
+                {t('seeds.link')}
+              </button>
+              <button className="chip" type="button" onClick={() => showPrompt(0)}>
+                {t('btn.stuck')}
+              </button>
+            </span>
           </div>
         )}
         {promptIndex !== null && (

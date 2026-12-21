@@ -64,7 +64,8 @@ function normalize(value: Partial<Stored> | undefined): Stored {
   if (!value) return base;
   return {
     nextLine: typeof value.nextLine === 'string' ? value.nextLine : null,
-    seeds: Array.isArray(value.seeds) ? value.seeds : [],
+    // Seeds from before M3 have no renewedAt: count decay from creation.
+    seeds: Array.isArray(value.seeds) ? value.seeds.map((s) => ({ ...s, renewedAt: s.renewedAt ?? s.createdAt })) : [],
     settings: { ...base.settings, ...value.settings },
     flags: { ...base.flags, ...value.flags },
   };

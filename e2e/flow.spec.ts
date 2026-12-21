@@ -246,3 +246,85 @@ test('M2: the first End offers a daily reminder as a calendar event, once', asyn
   await throughToEnd(page, 'Un’altra frase.');
   await expect(reminder).toHaveCount(0);
 });
+
+const DAY = 86_400_000;
+const SEED_TEXT = 'Marta apre il cassetto, e trova un biglietto scritto a mano.';
+
+test('M3: Seeds opens from Write and End, re-reads, and restarts from a seed', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Semi' }).click();
+  await expect(page.getByText('Ancora nessun seme.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Torna indietro' }).click();
+
+  await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
+  await page.getByRole('button', { name: 'Semi' }).click();
+  const item = page.locator('.seed-item');
+  await expect(item).toHaveCount(1);
+  await expect(item.locator('.seed-text')).toHaveText(SEED_TEXT);
+
+  // Back from Seeds returns to End with the session still there.
+  await page.getByRole('button', { name: 'Torna indietro' }).click();
+  await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Semi' }).click();
+  await item.click();
+  await page.getByRole('button', { name: 'Riparti da qui' }).click();
+  await expect(page.locator('.scaf')).toHaveText(SEED_TEXT);
+  await expect(page.getByRole('button', { name: 'Semi' })).toBeVisible();
+  await write(page, 'A');
+  await expect(page.getByRole('button', { name: 'Semi' })).toHaveCount(0);
+});
+
+test('M3: opt-in decay shortens unvisited seeds, and reading renews them', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
+  await page.getByRole('button', { name: 'Semi' }).click();
+  const text = page.locator('.seed-item .seed-text');
+
+  // Off by default: no decay even much later.
+  await page.clock.setSystemTime(Date.now() + 30 * DAY);
+  await page.getByRole('button', { name: 'Torna indietro' }).click();
+  await page.getByRole('button', { name: 'Semi' }).click();
+  await expect(text).toHaveText(SEED_TEXT);
+
+  await page.getByLabel('Lascia sfumare i semi che non rileggi').check();
+  await expect(text).toHaveText('cassetto · biglietto · scritto'); // 30 days unvisited
+
+  await page.locator('.seed-item').click(); // reading renews
+  await expect(text).toHaveText(SEED_TEXT);
+  await page.locator('.seed-item').click();
+  await expect(text).toHaveText(SEED_TEXT);
+
+  const later = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(later + 8 * DAY);
+  await page.getByRole('button', { name: 'Torna indietro' }).click();
+  await page.getByRole('button', { name: 'Semi' }).click();
+  await expect(text).toHaveText('Marta apre il cassetto…');
+});
+
+test('M4: seeds export to JSON and import on another device, merging by id', async ({ page, browser }) => {
+  await page.goto('/');
+  await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
+  await page.getByRole('button', { name: 'Semi' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Esporta i semi (.json)' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^undurable-words-semi-\d{4}-\d{2}-\d{2}\.json$/);
+  const file = await download.path();
+  const data = JSON.parse((await import('node:fs')).readFileSync(file, 'utf8'));
+  expect(data.format).toBe('undurable-words/seeds');
+  expect(data.seeds.map((s: { text: string }) => s.text)).toEqual([SEED_TEXT]);
+  expect(JSON.stringify(data)).not.toContain('Poi esce');
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Semi' }).click();
+  const input = other.locator('input[type=file]');
+  await input.setInputFiles(file);
+  await expect(other.getByRole('status').filter({ hasText: 'importato' })).toHaveText('1 seme importato.');
+  await expect(other.locator('.seed-item .seed-text')).toHaveText(SEED_TEXT);
+  await input.setInputFiles(file);
+  await expect(other.getByText('Nessun seme nuovo nel file.')).toBeVisible();
+  await expect(other.locator('.seed-item')).toHaveCount(1);
+  await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') });
+  await expect(other.getByText('Questo file non contiene semi di Undurable Words.')).toBeVisible();
+});

@@ -10,6 +10,9 @@ import type { ComponentProps } from 'react';
 import { NextLine } from './screens/NextLine';
 import { Recover } from './screens/Recover';
 import { Seed } from './screens/Seed';
+import { Seeds } from './screens/Seeds';
+import { buildSeedsExport, mergeSeeds, parseSeedsExport, seedsFileName } from './lib/seedsFile';
+import { renew } from './lib/decay';
 import { Write, type WriteResult } from './screens/Write';
 import * as storage from './storage';
 import type { Draft } from './types';
@@ -24,7 +27,7 @@ const SEED_LIMIT = 14;
  */
 type Session = WriteResult & { id: string; scaffold: string; nextLine: string; seed: string | null };
 
-type Screen = 'recover' | 'write' | 'next' | 'seed' | 'end';
+type Screen = 'recover' | 'write' | 'next' | 'seed' | 'end' | 'seeds';
 
 type Loaded = { state: storage.Stored; draft: Draft | null };
 
@@ -63,6 +66,8 @@ function Flow({ initial }: { initial: Loaded }) {
   const [persisted, setPersisted] = useState(initial.state);
   const [draft, setDraft] = useState(initial.draft);
   const [screen, setScreen] = useState<Screen>(initial.draft ? 'recover' : 'write');
+  /** Where Seeds returns to: Write, or End with its session still in memory. */
+  const [seedsFrom, setSeedsFrom] = useState<'write' | 'end'>('write');
   const [session, setSession] = useState<Session | null>(null);
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [invite, setInvite] = useState<ComponentProps<typeof End>['invite']>(null);
@@ -99,7 +104,7 @@ function Flow({ initial }: { initial: Loaded }) {
 
   const finishSession = (s: Session) => {
     const seeds = s.seed
-      ? [...persisted.seeds, { id: crypto.randomUUID(), text: s.seed, createdAt: Date.now(), sourceSessionId: s.id }]
+      ? [...persisted.seeds, { id: crypto.randomUUID(), text: s.seed, createdAt: Date.now(), renewedAt: Date.now(), sourceSessionId: s.id }]
       : persisted.seeds;
     // One invitation per End: the reminder after the first completed
     // session, the install invitation after the next one (spec §10, §13).
@@ -142,12 +147,42 @@ function Flow({ initial }: { initial: Loaded }) {
     setScreen('seed');
   };
 
-  const onReminder = (time: string) => {
-    setPersisted((p) => {
-      const next = { ...p, settings: { ...p.settings, reminderTime: time } };
-      void storage.saveState(next).catch(() => {});
-      return next;
-    });
+
+  const update = (fn: (p: storage.Stored) => storage.Stored) => {
+    const next = fn(persisted);
+    setPersisted(next);
+    void storage.saveState(next).catch(() => {});
+  };
+
+  const onReminder = (time: string) => update((p) => ({ ...p, settings: { ...p.settings, reminderTime: time } }));
+
+  const renewSeed = (p: storage.Stored, id: string): storage.Stored => ({
+    ...p,
+    seeds: p.seeds.map((s) => (s.id === id ? renew(s, Date.now()) : s)),
+  });
+
+  const openSeeds = (from: 'write' | 'end') => {
+    setSeedsFrom(from);
+    setScreen('seeds');
+  };
+
+  const onRestartFromSeed = (id: string) => {
+    const seed = persisted.seeds.find((s) => s.id === id);
+    if (!seed) return;
+    update((p) => ({ ...renewSeed(p, id), nextLine: seed.text }));
+    begin();
+  };
+
+  const onImportSeeds = async (json: string) => {
+    const incoming = parseSeedsExport(json, Date.now(), () => crypto.randomUUID());
+    const { seeds, added } = mergeSeeds(persisted.seeds, incoming);
+    update((p) => ({ ...p, seeds }));
+    return added;
+  };
+
+  const onExportSeeds = () => {
+    const now = Date.now();
+    void platform.saveTextFile(seedsFileName(now), buildSeedsExport(persisted.seeds, now), 'application/json;charset=utf-8');
   };
 
   const onSeed = (seed: string | null) => {
@@ -173,6 +208,7 @@ function Flow({ initial }: { initial: Loaded }) {
           defaultDurationSec={persisted.settings.defaultDurationSec}
           onFinish={onWritten}
           onDraft={saveDraft}
+          onOpenSeeds={() => openSeeds('write')}
         />
       )}
       {screen === 'next' && <NextLine onDone={onNextLine} />}
@@ -193,7 +229,21 @@ function Flow({ initial }: { initial: Loaded }) {
           })}
           invite={invite}
           onReminder={onReminder}
+          onOpenSeeds={() => openSeeds('end')}
           onDone={begin}
+        />
+      )}
+
+      {screen === 'seeds' && (
+        <Seeds
+          seeds={persisted.seeds}
+          decay={persisted.settings.seedDecay === true}
+          onOpen={(id) => update((p) => renewSeed(p, id))}
+          onRestart={onRestartFromSeed}
+          onDecayChange={(on) => update((p) => ({ ...p, settings: { ...p.settings, seedDecay: on } }))}
+          onExport={onExportSeeds}
+          onImport={onImportSeeds}
+          onBack={() => (seedsFrom === 'end' && session ? setScreen('end') : begin())}
         />
       )}
 

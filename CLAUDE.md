@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-M0, M1 and M2 done: React + TypeScript port, IndexedDB, draft recovery, wake lock, installable offline PWA, daily reminder as a calendar event. Requirements live in [docs/undurable-words-coding-specs.md](docs/undurable-words-coding-specs.md). Read it before making any change. The single-file prototype [docs/undurable-words.html](docs/undurable-words.html) is the behavioral source of truth. If the spec and the prototype disagree, ask the user before deciding. Known exceptions, defined by the spec and missing from the prototype: live Markdown while writing, the per-session `.md` download and the copy link (§4).
+Roadmap M0–M4 done: React + TypeScript port, IndexedDB, draft recovery, wake lock, installable offline PWA, daily reminder as a calendar event, the Semi page with opt-in seed decay, JSON export and import of seeds. Requirements live in [docs/undurable-words-coding-specs.md](docs/undurable-words-coding-specs.md). Read it before making any change. The single-file prototype [docs/undurable-words.html](docs/undurable-words.html) is the behavioral source of truth. If the spec and the prototype disagree, ask the user before deciding. Known exceptions, defined by the spec and missing from the prototype: live Markdown while writing, the per-session `.md` download and the copy link (§4).
 
 ## Commands
 
@@ -21,9 +21,9 @@ There is no linter yet. The service worker exists only in production builds (`vi
 
 ## Code map
 
-- `src/lib/`: pure logic with unit tests: `fade`, `sentences` (`Intl.Segmenter` plus repairs for abbreviations, `…` and dialogue), `guard` (the append-only reducer), `timer`, `markdown` (line-based parser for live styling, plus the per-word fade over it), `sessionFile` (the `.md`), `reminder` (the daily `.ics`).
+- `src/lib/`: pure logic with unit tests: `fade`, `sentences` (`Intl.Segmenter` plus repairs for abbreviations, `…` and dialogue), `guard` (the append-only reducer), `timer`, `markdown` (line-based parser for live styling, plus the per-word fade over it), `sessionFile` (the `.md`), `reminder` (the daily `.ics`), `decay` (seed stages, never deletes text), `seedsFile` (JSON export, import, merge by id).
 - `src/screens/`: one component per screen. `Write.tsx` binds the guard to an invisible textarea with native listeners and draws the text, faded and with live Markdown styling (`components/Markdown.tsx`), in a separate `aria-hidden` view with a fake caret, as the prototype does. TimeUp is a state inside `Write`.
-- `src/App.tsx`: loads storage, then runs the state machine (`Recover` at launch when a draft exists). The session text lives only in React state and the draft record.
+- `src/App.tsx`: loads storage, then runs the state machine (`Recover` at launch when a draft exists; `Seeds` from `Write` before typing or from `End`, returning to `End` with the session intact). The session text lives only in React state and the draft record.
 - `src/storage/`: IndexedDB via `idb`, one `kv` store with two keys: `state` (next line, seeds, settings, flags) and `draft` (the session in progress). Migrates M0's localStorage on first load. The draft is deleted when the session reaches `End`.
 - `src/platform/`: the `platform` seam: file saving, clipboard, wake lock, persistent storage.
 - `src/pwa/install.ts`: install invitation logic (web only); `captureInstallPrompt()` runs at startup in `main.tsx`.
