@@ -35,10 +35,22 @@ async function write(page: Page, text: string) {
   await page.keyboard.type(text);
 }
 
+/** The controls are hidden while writing; the bottom edge brings them back. */
+async function toEdge(page: Page) {
+  const { height } = page.viewportSize()!;
+  await page.mouse.move(100, 200);
+  await page.mouse.move(120, height - 90);
+}
+
+async function finishWriting(page: Page) {
+  await toEdge(page);
+  await page.getByRole('button', { name: 'Ho finito' }).click();
+}
+
 /** Write, finish, skip the next line, keep nothing: lands on End. */
 async function throughToEnd(page: Page, text: string, keep: number | null = null) {
   await write(page, text);
-  await page.getByRole('button', { name: 'Ho finito' }).click();
+  await finishWriting(page);
   await page.getByRole('button', { name: 'Non lo so ancora' }).click();
   if (keep === null) await page.getByRole('button', { name: 'Non tenere niente' }).click();
   else {
@@ -48,27 +60,121 @@ async function throughToEnd(page: Page, text: string, keep: number | null = null
   await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible({ timeout: 10_000 });
 }
 
-test('1. first run shows the example line', async ({ page }) => {
+test('1. first run is a blank sheet, focused, with full screen as the only control', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.label')).toHaveText('Riga di esempio. Dopo la prima sessione qui comparirà la tua.');
-  await expect(page.locator('.scaf')).toHaveText(/^Marta apre il cassetto/);
+  await expect(page$(page)).toBeFocused();
+  await expect(page.locator('.sheet.focus .caret')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.caret')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.view')).toHaveText('');
+  await expect(page.locator('#root button')).toHaveText(['', 'Schermo intero']);
+  await expect(page.getByRole('button', { name: 'Durata della sessione: 10 min' })).toBeVisible();
+  expect((await page.locator('#root').innerText()).trim()).toBe('Schermo intero');
 });
 
-test('2. typing starts the timer and hides the chips', async ({ page }) => {
+test('the stopwatch sets the session length, remembered, and hides once writing starts', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  const watch = page.locator('.duration .icon');
+  await watch.click();
+  await expect(page.locator('.duration-menu button')).toHaveText(['5 min', '10 min', '20 min', 'Senza limite']);
+  await page.getByRole('button', { name: '5 min' }).click();
+  await expect(page.locator('.duration-menu')).toHaveCount(0);
+  await expect(page$(page)).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Durata della sessione: 5 min' })).toBeVisible();
+  await write(page, 'Breve.');
+  await expect(watch).toHaveCount(0);
+  await page.clock.fastForward(301_000);
+  await expect(page.getByText('Tempo. Puoi fermarti qui.')).toBeVisible();
+});
+
+test('with no limit there is no time line and no time-up', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.locator('.duration .icon').click();
+  await page.getByRole('button', { name: 'Senza limite' }).click();
+  await write(page, 'Senza fretta.');
+  await expect(page.locator('.bar.on')).toHaveCount(0);
+  await page.clock.fastForward(3 * 3600_000);
+  await expect(page.getByText('Tempo. Puoi fermarti qui.')).toHaveCount(0);
+  await finishWriting(page);
+  await expect(page.getByRole('heading', { name: 'Cosa succede subito dopo?' })).toBeVisible();
+});
+
+test('2. typing starts the timer and hides every control until the pointer nears the bottom edge', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.bar.on')).toHaveCount(0);
   await write(page, 'C');
   await expect(page.locator('.bar.on')).toHaveCount(1);
-  await expect(page.locator('.chips')).toHaveCSS('opacity', '0');
-  await expect(page.getByRole('button', { name: 'Ho finito' })).toBeVisible();
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
+  await page.mouse.move(100, 200);
+  await page.mouse.move(120, 220);
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
+  await toEdge(page);
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.controls button')).toHaveText(['Schermo intero', 'Copia', 'Esporta (.md)', 'Ho finito']);
+  await page.mouse.move(120, 220);
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
 });
 
-test('3. backspace and paste are blocked with a toast', async ({ page }) => {
+test('a tap brings the controls back', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 800 } });
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/');
+  await write(page, 'C');
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
+  await page.touchscreen.tap(200, 300);
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '1');
+  await context.close();
+});
+
+test('the text can be copied and exported while writing', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  await write(page, 'Prima riga.\nSeconda riga.');
+  await toEdge(page);
+  await page.getByRole('button', { name: 'Copia' }).click();
+  await expect(page.getByRole('button', { name: 'Copiato' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Prima riga.\nSeconda riga.');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Esporta (.md)' }).click()]);
+  const content = (await import('node:fs')).readFileSync(await download.path(), 'utf8');
+  expect(content).toMatch(/^# Undurable Words · \d{4}-\d{2}-\d{2}\n\nPrima riga\.\nSeconda riga\.\n$/);
+  await expect(page$(page)).toHaveValue('Prima riga.\nSeconda riga.');
+});
+
+test('a page emptied by deleting leaves no draft', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await write(page, 'Ciao');
+  await page.clock.fastForward(6_000);
+  await expect.poll(async () => Object.keys(await readStore(page))).toContain('draft');
+  await page.keyboard.press('Control+Backspace');
+  await page.clock.fastForward(6_000);
+  await expect.poll(async () => Object.keys(await readStore(page))).not.toContain('draft');
+});
+
+test('full screen toggles and leaves the caret on the page', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Schermo intero' }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expect(page$(page)).toBeFocused();
+  await page.keyboard.type('Scrivo subito.');
+  await expect(page$(page)).toHaveValue('Scrivo subito.');
+  await toEdge(page);
+  await page.getByRole('button', { name: 'Esci da schermo intero' }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
+});
+
+test('3. backspace deletes from the end; arrows and paste do nothing', async ({ page }) => {
   await page.goto('/');
   await write(page, 'Ciao mondo');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Backspace');
-  await expect(page.locator('.toast.on')).toHaveText('Qui non si cancella. Vai avanti.');
-  await expect(page$(page)).toHaveValue('Ciao mondo');
+  await expect(page$(page)).toHaveValue('Ciao mond');
+  await page.keyboard.press('Control+Backspace');
+  await expect(page$(page)).toHaveValue('Ciao ');
+  await page.keyboard.type('mondo');
 
   await page.evaluate(() => {
     const dt = new DataTransfer();
@@ -82,9 +188,8 @@ test('3. backspace and paste are blocked with a toast', async ({ page }) => {
 test('4. time-up, then 5 more minutes', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
-  await page.getByRole('button', { name: '2 min · oggi poco' }).click();
   await write(page, 'Una frase.');
-  await page.clock.fastForward(121_000);
+  await page.clock.fastForward(601_000);
   await expect(page.getByText('Tempo. Puoi fermarti qui.')).toBeVisible();
   await page.getByRole('button', { name: 'Ancora 5 minuti' }).click();
   await expect(page.getByText('Tempo. Puoi fermarti qui.')).toHaveCount(0);
@@ -151,8 +256,7 @@ test('9. offline load works', async ({ page, context }) => {
   });
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('.mark')).toHaveText('Undurable Words');
-  await expect(page$(page)).toBeAttached();
+  await expect(page$(page)).toBeFocused();
 });
 
 test.describe('10. reduced motion', () => {
@@ -161,7 +265,7 @@ test.describe('10. reduced motion', () => {
   test('makes the dissolve instant', async ({ page }) => {
     await page.goto('/');
     await write(page, 'Uno. Due. Tre.');
-    await page.getByRole('button', { name: 'Ho finito' }).click();
+    await finishWriting(page);
     await page.getByRole('button', { name: 'Non lo so ancora' }).click();
     await page.locator('.seed').first().click();
     await page.getByRole('button', { name: 'Tieni questa' }).click();
@@ -201,7 +305,6 @@ test('M0 data in localStorage moves to IndexedDB', async ({ page }) => {
     localStorage.setItem('undurable-words:v1', JSON.stringify({ nextLine: 'Riga da M0.', seeds: [] }));
   });
   await page.goto('/');
-  await expect(page.locator('.label')).toHaveText('Ieri ti sei fermato qui');
   await expect(page.locator('.scaf')).toHaveText('Riga da M0.');
   expect(await page.evaluate(() => localStorage.getItem('undurable-words:v1'))).toBeNull();
   await page.reload();
@@ -219,8 +322,6 @@ test('live Markdown styles headings, emphasis, lists and quotes without changing
   await expect(view.locator('.md-i:not(.md-mark)')).toHaveText('caldo');
   await expect(view.locator('.ln-ul')).toHaveText('- voce');
   await expect(view.locator('.ln-quote')).toHaveText('> detto');
-  // A heading in the first line starts on its own line, after the scaffold.
-  expect(await view.evaluate((v) => v.textContent)).toMatch(/calligrafia\.\n# Titolo/);
   await page.screenshot({ path: test.info().outputPath('markdown.png') });
 });
 
@@ -250,12 +351,8 @@ test('M2: the first End offers a daily reminder as a calendar event, once', asyn
 const DAY = 86_400_000;
 const SEED_TEXT = 'Marta apre il cassetto, e trova un biglietto scritto a mano.';
 
-test('M3: Seeds opens from Write and End, re-reads, and restarts from a seed', async ({ page }) => {
+test('M3: Seeds opens from End, re-reads, and restarts from a seed', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Semi' }).click();
-  await expect(page.getByText('Ancora nessun seme.', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Torna indietro' }).click();
-
   await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
   await page.getByRole('button', { name: 'Semi' }).click();
   const item = page.locator('.seed-item');
@@ -270,9 +367,9 @@ test('M3: Seeds opens from Write and End, re-reads, and restarts from a seed', a
   await item.click();
   await page.getByRole('button', { name: 'Riparti da qui' }).click();
   await expect(page.locator('.scaf')).toHaveText(SEED_TEXT);
-  await expect(page.getByRole('button', { name: 'Semi' })).toBeVisible();
-  await write(page, 'A');
-  await expect(page.getByRole('button', { name: 'Semi' })).toHaveCount(0);
+  // A heading in the first line starts on its own line, after the user's line.
+  await write(page, '# Titolo');
+  expect(await page.locator('.view').evaluate((v) => v.textContent)).toBe(`${SEED_TEXT}\n# Titolo`);
 });
 
 test('M3: opt-in decay shortens unvisited seeds, and reading renews them', async ({ page }) => {
@@ -317,6 +414,7 @@ test('M4: seeds export to JSON and import on another device, merging by id', asy
 
   const other = await (await browser.newContext()).newPage();
   await other.goto('/');
+  await throughToEnd(other, 'Un altro telefono.');
   await other.getByRole('button', { name: 'Semi' }).click();
   const input = other.locator('input[type=file]');
   await input.setInputFiles(file);

@@ -1,7 +1,7 @@
 # Undurable Words: spec for the coding agent
 
 **Name:** Undurable Words, subtitle Scripta volant (Latin: written words fly, the inverse of the proverb verba volant, scripta manent). Domain words.undurable.com, repo undurable/words. Part of the Undurable umbrella.\
-**Reference:** the single-file HTML prototype (`docs/undurable-words.html`) is the behavioral source of truth. Where this spec and the prototype disagree, ask before deciding. Known exceptions: the prototype has no live Markdown, Markdown download or copy link; for those features this spec decides (section 4).\
+**Reference:** the single-file HTML prototype (`docs/undurable-words.html`) is the behavioral source of truth. Where this spec and the prototype disagree, ask before deciding. Known exceptions: the prototype has no live Markdown, Markdown download or copy link, and its writing screen is replaced by the blank sheet; for those features this spec decides (section 4).\
 **Language:** spec and code in English; UI copy is i18n-ready with `it` as default.
 
 ## 1. Goal
@@ -12,9 +12,9 @@ Principles. Each one must be testable.
 
 - **P1 Zero decisions before the first keystroke.** The app opens directly on the writing surface. No login, menu, project picker or onboarding after the first run.
 - **P2 Time starts with the first character**, not with a button.
-- **P3 Write forward only.** No delete, undo, paste, selection or cursor movement.
-- **P4 Nothing is precious.** Older words fade while writing. At the end only one chosen sentence survives in the app. Impermanence lowers the cost of starting. The user may take a copy of the session away, as a Markdown file or through the clipboard, on the `End` screen (section 4), but the app itself never keeps it.
-- **P5 Never start from a blank page.** The ‘next line’ written at the end of the previous session is already on the page.
+- **P3 Write forward.** The caret stays at the end: deleting works from there. No undo, paste, selection or cursor movement.
+- **P4 Nothing is precious.** Older words fade while writing. At the end only one chosen sentence survives in the app. Impermanence lowers the cost of starting. The user may take a copy of the session away, as a Markdown file or through the clipboard, while writing or on the `End` screen (section 4), but the app itself never keeps it.
+- **P5 The page holds only the user’s own words.** The first session starts on a blank sheet, with no example text. From then on, the ‘next line’ written at the end of the previous session is already on the page.
 - **P6 No guilt.** No streaks, no word targets, no leaderboards, no punitive decay.
 - **P7 The app never writes prose for the user.** v1 has no AI at all.
 
@@ -34,14 +34,16 @@ Flow: `Write` -> (`TimeUp`) -> `NextLine` -> `Seed` -> `End` -> `Write`.
 
 ### Write
 
-- On load: focus the writing surface. Show the scaffold line (yesterday’s next line) in muted italic with the caret right after it. Label above: ‘Ieri ti sei fermato qui’. First run: show an example line and the label ‘Riga di esempio. Dopo la prima sessione qui comparirà la tua.’
-- Duration chips: 2 min (‘oggi poco’) and 10 min (default). A 30 s chip exists in dev builds only. Chips disappear on the first keystroke.
-- The timer starts on the first `input` event. Progress line fixed at the top of the viewport, 5 px, accent color, shrinking linearly. No numeric countdown anywhere.
+- The whole window is the sheet: no header, border, label, hint or duration choice. On load, focus the writing surface. First run: a blank sheet with a steady caret (it never blinks). Later: the scaffold line (the user’s own next line) in muted italic, with the caret right after it and no label.
+- Before the first keystroke the only controls are, bottom left, a stopwatch icon and ‘Schermo intero’. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
+- ‘Schermo intero’ is shown where the Fullscreen API exists (not on iPhone). Browsers require a tap or click, so the app cannot open full screen by itself. Entering returns focus to the page. In full screen the control reads ‘Esci da schermo intero’; Esc and the back gesture also work.
+- After the first keystroke every control is hidden, and so is the mouse pointer while typing. The controls appear when the mouse comes within 140 px of the bottom edge, on a tap anywhere, or on keyboard focus: ‘Schermo intero’, ‘Copia’, ‘Esporta (.md)’ and ‘Ho finito’. They stay visible during `TimeUp`.
+- ‘Copia’ and ‘Esporta (.md)’ work at any time on the whole text so far, like those on `End`. The exported file has no closing lines yet.
+- The timer starts on the first `input` event. Progress line fixed at the top of the viewport, 2 px, accent color, shrinking linearly. No numeric countdown anywhere.
 - Fade: word opacity depends on its distance `d` from the last word. `d < 30` gives 1. Otherwise `max(0.14, 1 - (d - 30) / 70)`. The scroll container masks the top 56 px with a gradient and stays scrolled to the caret.
-- Button ‘Non so cosa scrivere’ shows one micro-prompt at a time with an ‘Un’altra’ link. Prompts never insert text. List in section 9.
-- Blocked actions show a toast for 1.8 s: ‘Qui non si cancella. Vai avanti.’ or ‘Qui si scrive, non si incolla.’
-- ‘Ho finito’ appears after the first keystroke and goes to `NextLine`.
-- Live Markdown: the view styles `**bold**`, `*italic*` / `_italic_` (only closed pairs; underscores only at word edges), `#`–`###` headings, `-` / `*` / `+` and `1.` / `1)` list items, and `>` quotes. Markers stay visible in the `mute` color; headings are larger (1.5, 1.3, 1.12 em), quotes muted italic, bold weight 500. The text itself never changes and there is no toolbar: syntax is typed, append-only like everything else. A first line that is a heading, list item or quote starts on its own line after the scaffold. The fade still works per word over the whole text. The scaffold, the `Seed` list and the `End` cards show inline styles only.
+- Pasting shows a toast for 1.8 s: ‘Qui si scrive, non si incolla.’
+- ‘Ho finito’, bottom right, exists after the first keystroke (hidden while typing, as above) and goes to `NextLine`.
+- Live Markdown: the view styles `**bold**`, `*italic*` / `_italic_` (only closed pairs; underscores only at word edges), `#`–`###` headings, `-` / `*` / `+` and `1.` / `1)` list items, and `>` quotes. Markers stay visible in the `mute` color; headings are larger (1.5, 1.3, 1.12 em), quotes muted italic, bold weight 500. The text itself never changes and there is no toolbar: syntax is typed like everything else. A first line that is a heading, list item or quote starts on its own line after the scaffold. The fade still works per word over the whole text. The scaffold, the `Seed` list and the `End` cards show inline styles only.
 
 ### TimeUp
 
@@ -64,7 +66,7 @@ Shows ‘A domani.’, the next line (‘Domani riparti da qui’), the kept sen
 Below them, a download button ‘Scarica il testo (.md)’ saves the session as a Markdown file, with a note that the full text lives only on this page and disappears with ‘Fatto’. The download is optional, never prompted, and can be repeated while `End` is shown. After a download, the button and note switch to the `downloaded` strings (section 9). The file:
 
 - Name: `undurable-words-YYYY-MM-DD-HHmm.md`, local time of the session start, so two sessions on the same day do not collide.
-- UTF-8 Markdown (`text/markdown`), `\n` line endings, ending with a newline. Blocks separated by a blank line, in order: `# Undurable Words · YYYY-MM-DD`, the scaffold as a quote (`> …`), the session text exactly as typed (so the user’s own Markdown carries over), `---`, `**Domani riparti da qui:** <nextLine>` and, if a seed was kept, `**La frase che resta:** <seed>`. Labels come from the i18n table.
+- UTF-8 Markdown (`text/markdown`), `\n` line endings, ending with a newline. Blocks separated by a blank line, in order: `# Undurable Words · YYYY-MM-DD`, the scaffold as a quote (`> …`, left out if the sheet was blank), the session text exactly as typed (so the user’s own Markdown carries over), `---`, `**Domani riparti da qui:** <nextLine>` and, if a seed was kept, `**La frase che resta:** <seed>`. Labels come from the i18n table.
 - Generated on the device (a `Blob` and an object URL on the web), with no network request. Saving goes through the `platform` interface (section 13) so a native shell can use its own file or share sheet.
 
 Under the download, a quiet link ‘Copia il testo’ puts the session text alone on the clipboard (trimmed, without the scaffold, next line or seed). For 2 s it then reads ‘Copiato’, or ‘Non sono riuscito a copiare’ if the platform refuses. Copying also goes through the `platform` interface. The copied text keeps its Markdown markers.
@@ -73,15 +75,13 @@ A dev-only button ‘Simula domani’ returns to `Write` as if it were the next 
 
 **On leaving `End`, the full session text is deleted.** Only `nextLine` and the kept `Seed` are persisted. The download and the copy do not change this: the app keeps no record of them.
 
-## 5. Input guard (critical)
+## 5. Writing forward
 
-Blocking `beforeinput` delete events alone is not enough on Android and iOS keyboards with prediction. Implement an append-only guard:
+Input:
 
-- Keep a `committed` string. On every `input` and `compositionend`, if `value` does not start with `committed` (deletion, replacement, or autocorrect rewriting earlier text), restore `committed`, add only the new suffix when it can be derived, and show the toast.
-- During an active composition, allow changes only inside the composing span at the end of the text.
-- Block cut, paste, drop, undo, redo, select-all, arrow keys, Home, End, PageUp, PageDown. Force the caret to the end on focus, click and select.
-- Acceptance: on Android (Gboard) and iOS keyboards with prediction on, typing 200 words yields no duplicated or lost text, and earlier text cannot be altered.
-- If the guard proves unreliable on a textarea, evaluate a contenteditable surface. Log the decision in section 11.
+- The caret always stays at the end of the text: force it there on focus, click and select. Typing and deleting (Backspace, delete-word, mobile keyboards, autocorrect) both work, from the end only.
+- Block cut, paste, drop, undo, redo, select-all, arrow keys, Home, End, PageUp, PageDown. Paste shows ‘Qui si scrive, non si incolla.’
+- A page emptied by deleting leaves no draft.
 
 ## 6. Timer and persistence
 
@@ -94,7 +94,7 @@ Blocking `beforeinput` delete events alone is not enough on Android and iOS keyb
 ## 7. Data model
 
 ```ts
-type Settings = { locale: 'it' | 'en'; defaultDurationSec: 120 | 600; reminderTime?: string; seedDecay?: boolean }; // reminderTime 'HH:mm'; seedDecay: M3 opt-in
+type Settings = { locale: 'it' | 'en'; defaultDurationSec: number; reminderTime?: string; seedDecay?: boolean }; // defaultDurationSec: 0 = no limit; reminderTime 'HH:mm'; seedDecay: M3 opt-in
 type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; scaffold: string; updatedAt: number }; // updatedAt: last autosave, ends the session clock on recovery
 type Seed = { id: string; text: string; createdAt: number; renewedAt: number; sourceSessionId: string }; // renewedAt: last visit, decay counts from here (createdAt for older seeds)
 type AppState = { nextLine: string | null; seeds: Seed[]; settings: Settings };
@@ -104,7 +104,7 @@ Session text is never stored after the close ritual. Stats (words, seconds) are 
 
 ## 8. Visual design
 
-One quiet column, max width 700 px, side gutter 16 px. The writing sheet has a 1 px rule border and 6 px radius, no shadow. The only bold color is the time line.
+One quiet column, max width 700 px, side gutter 16 px. The writing sheet fills the window with the `sheet` color, and its text keeps the same column. The only bold color is the time line.
 
 | Token | Light | Dark |
 | --- | --- | --- |
@@ -117,24 +117,23 @@ One quiet column, max width 700 px, side gutter 16 px. The writing sheet has a 1
 
 Follow `prefers-color-scheme`, with a manual override through `data-theme`.
 
-Typography: **Jost** everywhere (Google Fonts, self-host in the build). Writing text weight 300, size `clamp(1.3rem, 1.05rem + 1.4vw, 1.8rem)`, line-height 1.6. Headings weight 300, `clamp(1.9rem, 1.4rem + 2vw, 2.5rem)`. UI weight 400. Header: wordmark UNDURABLE WORDS (uppercase, 0.78 rem, letter-spacing 0.2 em) on the left, subtitle scripta volant (italic, weight 300, letter-spacing 0.06 em) on the right. No date in the header. Scaffold line: italic, `mute` color.
+Typography: **Jost** everywhere (Google Fonts, self-host in the build). Writing text weight 300, size `clamp(1.3rem, 1.05rem + 1.4vw, 1.8rem)`, line-height 1.6. Headings weight 300, `clamp(1.9rem, 1.4rem + 2vw, 2.5rem)`. UI weight 400. Header: wordmark UNDURABLE WORDS (uppercase, 0.78 rem, letter-spacing 0.2 em) on the left, subtitle scripta volant (italic, weight 300, letter-spacing 0.06 em) on the right. No date in the header. `Write` has no header. Scaffold line: italic, `mute` color.
 
-Motion: only the progress line, the caret blink and the dissolve. With `prefers-reduced-motion`, disable transitions and make the dissolve instant.
+Motion: only the progress line, the fading controls and the dissolve. With `prefers-reduced-motion`, disable transitions and make the dissolve instant.
 
-Accessibility: the writing textarea has an `aria-label` that says text cannot be deleted. Toasts use `aria-live=polite`. Visible focus state. Text contrast at least 4.5:1. Primary buttons at least 44 px tall.
+Accessibility: the writing textarea has an `aria-label` that says text can be deleted only from the end. Toasts use `aria-live=polite`. Visible focus state. Text contrast at least 4.5:1. Primary buttons at least 44 px tall.
 
 ## 9. Copy (it, default)
 
 | Key | String |
 | --- | --- |
-| label.yesterday | Ieri ti sei fermato qui |
-| label.example | Riga di esempio. Dopo la prima sessione qui comparirà la tua. |
-| hint.start | Tocca la pagina e scrivi. «Non so cosa scrivere» va bene come prima frase. |
-| chip.2 | 2 min · oggi poco |
-| chip.10 | 10 min |
-| btn.stuck | Non so cosa scrivere |
-| btn.anotherPrompt | Un’altra |
 | btn.done | Ho finito |
+| write.copy | Copia |
+| write.export | Esporta (.md) |
+| duration.current | Durata della sessione: {value} |
+| duration.none | Senza limite |
+| fullscreen.enter | Schermo intero |
+| fullscreen.exit | Esci da schermo intero |
 | timeup.title | Tempo. Puoi fermarti qui. |
 | timeup.more | Ancora 5 minuti |
 | timeup.close | Chiudi |
@@ -156,7 +155,6 @@ Accessibility: the writing textarea has an `aria-label` that says text cannot be
 | end.copied | Copiato |
 | end.copyFailed | Non sono riuscito a copiare |
 | end.done | Fatto |
-| toast.noDelete | Qui non si cancella. Vai avanti. |
 | toast.noPaste | Qui si scrive, non si incolla. |
 | draft.recovered | Hai una sessione interrotta |
 | draft.close | Chiudi la sessione |
@@ -186,15 +184,6 @@ Accessibility: the writing textarea has an `aria-label` that says text cannot be
 | seeds.importNone | Nessun seme nuovo nel file. |
 | seeds.importError | Questo file non contiene semi di Undurable Words. |
 
-Micro-prompts:
-
-1. Scrivi «Non so cosa scrivere perché…» e vai avanti senza fermarti.
-2. Descrivi la stanza in cui sei in tre frasi.
-3. Scrivi la frase più brutta che ti viene in mente. Poi un’altra.
-4. Continua la riga con «Ma».
-5. Scrivi come lo diresti a voce a un amico, senza pensare allo stile.
-6. Racconta l’ultima cosa che hai visto uscendo di casa.
-
 ## 10. Roadmap
 
 - **M0** Port the prototype to React + TypeScript. Unit tests for the fade function, sentence splitting and the input guard.
@@ -205,7 +194,7 @@ Micro-prompts:
   - From then on the calendar owns the reminder: the user changes or removes it there. Importing the file again updates the same event (same UID) in calendars that honor it.
   - Decision gate: a PWA cannot schedule local notifications. The calendar event meets the requirement with no server and no store; the Capacitor shell (section 13) stays available if in-app notifications become necessary.
 - **M3** Undurable decay of kept seeds, opt-in: a seed that is not revisited shrinks over days (sentence, then clause, then keywords). Rewriting or re-reading it renews it. Never punitive. Decided 2026-12-20:
-  - A ‘Semi’ page lists the kept seeds, newest first, with their date. It opens from a quiet ‘Semi’ link on `End` (beside ‘Fatto’; going back returns to `End` with the session intact) and on `Write` before the first keystroke (it disappears with the chips). The app still opens on the writing surface (P1).
+  - A ‘Semi’ page lists the kept seeds, newest first, with their date. It opens from a quiet ‘Semi’ link on `End` (beside ‘Fatto’; going back returns to `End` with the session intact). `Write` has no link to it, to keep the sheet blank. The app still opens on the writing surface (P1).
   - Decay is off until the user ticks ‘Lascia sfumare i semi che non rileggi’ on that page. With it on, a seed unvisited for 7 days shows its first clause (up to the first `,` `;` `:` or dash, else the first half of the words, followed by `…`; seeds of three words or fewer stay whole); after 21 days its three longest words in original order, joined by ` · `. It stops there and is never deleted. Decayed seeds are shown muted and italic, without Markdown.
   - The full text is always kept. Tapping a seed shows it whole and renews it (re-reading). ‘Riparti da qui’ under an open seed makes it the scaffold of the next session and renews it (rewriting).
   - No counters, no warnings, no ‘you lost’ messages (P6).
@@ -217,7 +206,6 @@ Micro-prompts:
 
 - Availability of words.undurable.com and the undurable/words repository, plus a trademark check on the name.
 - Default copy language at launch, Italian or English.
-- Guard on a textarea or a contenteditable surface (section 5).
 - Whether to keep a local, private session log (no streaks) for a gentle rhythm view.
 
 Decided:
@@ -226,19 +214,22 @@ Decided:
 - 2026-12-20: the `End` screen can also copy the session text (text only) to the clipboard (section 4).
 - 2026-12-20 (M3, M4): seeds are browsable on a ‘Semi’ page (section 10), where decay is opted into and seeds are exported and imported. Decay at 7 and 21 days; re-reading or restarting from a seed renews it.
 - 2026-12-20 (M2): the daily reminder is a recurring calendar event (`.ics`), not a push server or a Capacitor shell. It is offered on the first completed session’s `End`; the install invitation moves to the second one, so each `End` shows at most one invitation.
+- 2026-12-22: the session length is back, as a stopwatch icon beside ‘Schermo intero’ before the first keystroke: 5, 10, 20 min or no limit, remembered.
+- 2026-12-21: deleting is allowed (from the end), replacing the append-only guard, which the user found too extreme. An offline spelling helper (Hunspell, Italian dictionary) was tried and removed the same day: too heavy (2 MB) and not minimal. Added: copy and export while writing, and controls at the bottom edge. The caret does not blink.
+- 2026-12-21: the writing screen is a blank sheet (section 4, Write). Removed: the example line, label, hint, duration chips, micro-prompts, the ‘Semi’ link and the header on `Write`. Added: full screen, and controls hidden while typing. Provisional: the user asked for it ‘for now’.
 - 2026-12-20: Markdown support. Live styling while writing (section 4, Write) and a `.md` download in place of the `.txt` (section 4, End).
-- 2026-12-20 (M1): the install invitation is shown on the `End` screen of the first completed session only, whether or not the user acts on it. The manifest has one `theme_color` and `background_color` (the light `bg`); `index.html` sets `theme-color` per color scheme. The time line keeps moving under `prefers-reduced-motion`, because it carries information.
+- 2026-12-20 (M1): the install invitation is shown on the `End` screen of the first completed session only, whether or not the user acts on it. The manifest has one `theme_color` and `background_color` (the light `sheet`, since the app opens on it); `index.html` sets `theme-color` per color scheme. The time line keeps moving under `prefers-reduced-motion`, because it carries information.
 
 ## 12. Test plan
 
-**Unit:** the fade function at boundary distances; sentence splitting for `it` and `en` with abbreviations and ellipses; the guard reducer (delete, replace, composition); timer remaining time across a suspended clock; the Markdown file builder (file name, content order, with and without a kept seed); the Markdown parser (inline pairs, unclosed markers while typing, snake_case, blocks) and its per-word fade; the reminder `.ics` builder (first occurrence, RFC 5545 escaping and 75-octet folding, daily rule); seed decay (stage boundaries, opt-in, renewal, first clause, keywords, Markdown stripped); the seeds export (round trip, defaults, rejection, merge by id).
+**Unit:** the fade function at boundary distances; sentence splitting for `it` and `en` with abbreviations and ellipses; timer remaining time across a suspended clock; the Markdown file builder (file name, content order, with and without a kept seed); the Markdown parser (inline pairs, unclosed markers while typing, snake_case, blocks) and its per-word fade; the reminder `.ics` builder (first occurrence, RFC 5545 escaping and 75-octet folding, daily rule); seed decay (stage boundaries, opt-in, renewal, first clause, keywords, Markdown stripped); the seeds export (round trip, defaults, rejection, merge by id).
 
 **E2E (Playwright, mobile viewport):**
 
-1. First run shows the example line.
-2. Typing starts the timer and hides the chips.
-3. Backspace and paste are blocked with a toast.
-4. Time-up with the 30 s dev build, then ‘Ancora 5 minuti’.
+1. First run is a blank, focused sheet with ‘Schermo intero’ as the only control; full screen toggles and typing works right after it.
+2. Typing starts the timer and hides every control; the bottom edge or a tap brings them back.
+3. Backspace deletes from the end; arrows and paste do nothing. Copy and export work while writing.
+4. Time-up, then ‘Ancora 5 minuti’.
 5. NextLine fallback uses the last sentence.
 6. After Seed and End, storage holds only `nextLine` and the kept seed.
 7. On End, ‘Scarica il testo’ downloads a `.md` whose content contains the full session text, and makes no network request. ‘Copia il testo’ puts exactly the session text on the clipboard.
@@ -247,7 +238,7 @@ Decided:
 10. Reduced motion makes the dissolve instant.
 11. Typed Markdown is styled live (heading, bold, italic, list, quote) while the textarea value is unchanged.
 12. The first `End` offers the reminder; the `.ics` has the chosen time and a daily rule; it is not offered again.
-13. ‘Semi’ opens from `Write` (before typing) and `End`; going back returns to `End`; ‘Riparti da qui’ makes the seed the scaffold.
+13. ‘Semi’ opens from `End`; going back returns to `End`; ‘Riparti da qui’ makes the seed the scaffold.
 14. With decay on, a seed unvisited for 30 days shows keywords, reading renews it, 8 more days show its first clause; with decay off nothing changes.
 15. Seeds export to JSON (no session text) and import in a fresh browser; importing again adds nothing; an invalid file is rejected.
 
@@ -257,7 +248,7 @@ v1 ships as an installable PWA. At M2 the reminder was solved with a calendar ev
 
 **PWA requirements (M1)**
 
-- Web app manifest: `display: standalone`, `start_url: /` (opens directly on the writing surface), name Undurable Words, short name Words, `theme_color` and `background_color` from the `bg` token for light and dark, icons 192 and 512 plus a maskable 512.
+- Web app manifest: `display: standalone`, `start_url: /` (opens directly on the writing surface), name Undurable Words, short name Words, `theme_color` and `background_color` from the `sheet` token for light and dark, icons 192 and 512 plus a maskable 512.
 - Service worker precaches the whole app shell, so the app works offline from the first successful load. Cache is versioned and a new version applies on the next launch, without a prompt.
 - Request persistent storage (`navigator.storage.persist()`) after the first completed session.
 - Install invitation: shown once, on the `End` screen after the second completed session (the first one offers the reminder, section 10), never at launch (principle P1). If the browser cannot install yet, it is tried again on the next `End`. Copy: ‘Aggiungila alla Home: si apre con un tocco, senza barra del browser.’ with a dismiss button. After a dismissal or an install it never appears again.
@@ -281,6 +272,6 @@ v1 ships as an installable PWA. At M2 the reminder was solved with a calendar ev
 ## 14. Definition of done (v1)
 
 - Cold open to a blinking caret in under 1 s on a mid-range phone.
-- At most three actions from launch to writing: open the app, tap the page, type.
+- At most three actions from launch to writing: open the app, tap the page (or ‘Schermo intero’), type.
 - Lighthouse PWA and accessibility checks pass.
 - No network requests after the first load.

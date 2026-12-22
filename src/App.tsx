@@ -31,7 +31,8 @@ type Screen = 'recover' | 'write' | 'next' | 'seed' | 'end' | 'seeds';
 
 type Loaded = { state: storage.Stored; draft: Draft | null };
 
-const saveDraft = (draft: Draft) => void storage.saveDraft(draft).catch(() => {});
+/** A page emptied by deleting leaves nothing to recover. */
+const saveDraft = (draft: Draft) => void (draft.text.trim() ? storage.saveDraft(draft) : storage.deleteDraft()).catch(() => {});
 
 export function App() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -51,10 +52,6 @@ export function App() {
   return (
     <I18nProvider locale={locale}>
       <div className="app">
-        <header className="top">
-          <span className="mark">Undurable Words</span>
-          <span className="tag">scripta volant</span>
-        </header>
         {loaded && <Flow initial={loaded} />}
       </div>
     </I18nProvider>
@@ -66,13 +63,11 @@ function Flow({ initial }: { initial: Loaded }) {
   const [persisted, setPersisted] = useState(initial.state);
   const [draft, setDraft] = useState(initial.draft);
   const [screen, setScreen] = useState<Screen>(initial.draft ? 'recover' : 'write');
-  /** Where Seeds returns to: Write, or End with its session still in memory. */
-  const [seedsFrom, setSeedsFrom] = useState<'write' | 'end'>('write');
   const [session, setSession] = useState<Session | null>(null);
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [invite, setInvite] = useState<ComponentProps<typeof End>['invite']>(null);
 
-  const scaffold = persisted.nextLine ?? t('example');
+  const scaffold = persisted.nextLine ?? '';
   const sentences = session ? splitSentences(session.text, locale) : [];
 
   const begin = () => {
@@ -117,7 +112,7 @@ function Flow({ initial }: { initial: Loaded }) {
         : null;
     const next: storage.Stored = {
       ...persisted,
-      nextLine: s.nextLine,
+      nextLine: s.nextLine || null,
       seeds,
       flags: {
         persistRequested: true,
@@ -137,7 +132,7 @@ function Flow({ initial }: { initial: Loaded }) {
 
   const onNextLine = (line: string | null) => {
     if (!session) return;
-    const nextLine = line ?? sentences[sentences.length - 1] ?? persisted.nextLine ?? t('example');
+    const nextLine = line ?? sentences[sentences.length - 1] ?? persisted.nextLine ?? '';
     const updated = { ...session, nextLine };
     if (sentences.length === 0) {
       finishSession(updated);
@@ -160,11 +155,6 @@ function Flow({ initial }: { initial: Loaded }) {
     ...p,
     seeds: p.seeds.map((s) => (s.id === id ? renew(s, Date.now()) : s)),
   });
-
-  const openSeeds = (from: 'write' | 'end') => {
-    setSeedsFrom(from);
-    setScreen('seeds');
-  };
 
   const onRestartFromSeed = (id: string) => {
     const seed = persisted.seeds.find((s) => s.id === id);
@@ -198,17 +188,23 @@ function Flow({ initial }: { initial: Loaded }) {
 
   return (
     <>
+      {/* The writing sheet stands alone: no header, no footer. */}
+      {screen !== 'write' && (
+        <header className="top">
+          <span className="mark">Undurable Words</span>
+          <span className="tag">scripta volant</span>
+        </header>
+      )}
       {screen === 'recover' && <Recover onClose={onRecoverClose} />}
       {screen === 'write' && (
         <Write
           key={sessionId}
           sessionId={sessionId}
           scaffold={scaffold}
-          isExample={persisted.nextLine === null}
           defaultDurationSec={persisted.settings.defaultDurationSec}
+          onDurationChange={(sec) => update((p) => ({ ...p, settings: { ...p.settings, defaultDurationSec: sec } }))}
           onFinish={onWritten}
           onDraft={saveDraft}
-          onOpenSeeds={() => openSeeds('write')}
         />
       )}
       {screen === 'next' && <NextLine onDone={onNextLine} />}
@@ -223,13 +219,11 @@ function Flow({ initial }: { initial: Loaded }) {
             startedAt: session.startedAt,
             scaffold: session.scaffold,
             text: session.text,
-            nextLine: session.nextLine,
-            seed: session.seed,
-            labels: { nextLine: t('end.next'), seed: t('end.seed') },
+            close: { nextLine: session.nextLine, seed: session.seed, labels: { nextLine: t('end.next'), seed: t('end.seed') } },
           })}
           invite={invite}
           onReminder={onReminder}
-          onOpenSeeds={() => openSeeds('end')}
+          onOpenSeeds={() => setScreen('seeds')}
           onDone={begin}
         />
       )}
@@ -243,11 +237,11 @@ function Flow({ initial }: { initial: Loaded }) {
           onDecayChange={(on) => update((p) => ({ ...p, settings: { ...p.settings, seedDecay: on } }))}
           onExport={onExportSeeds}
           onImport={onImportSeeds}
-          onBack={() => (seedsFrom === 'end' && session ? setScreen('end') : begin())}
+          onBack={() => (session ? setScreen('end') : begin())}
         />
       )}
 
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && screen !== 'write' && (
         <footer className="proto">
           <span>{t('dev.note')}</span>
           <button type="button" onClick={reset}>

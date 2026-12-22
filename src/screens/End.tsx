@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useI18n } from '../i18n/context';
+import { CopyButton } from '../components/CopyButton';
 import { InstallInvite } from '../components/InstallInvite';
 import { MdInline } from '../components/Markdown';
 import { ReminderInvite } from '../components/ReminderInvite';
 import type { SessionFile } from '../lib/sessionFile';
 import { platform } from '../platform';
 import type { InstallMode } from '../pwa/install';
-
-const COPY_FEEDBACK_MS = 2000;
 
 type Props = {
   nextLine: string;
@@ -26,22 +25,6 @@ type Props = {
 export function End({ nextLine, seed, stats, text, file, invite, onReminder, onOpenSeeds, onDone }: Props) {
   const { t } = useI18n();
   const [downloaded, setDownloaded] = useState(false);
-  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const copyTimer = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
-
-  const copyText = async () => {
-    try {
-      await platform.copyText(text.trim());
-      setCopy('copied');
-    } catch {
-      setCopy('failed');
-    }
-    window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopy('idle'), COPY_FEEDBACK_MS);
-  };
-
   const download = async () => {
     await platform.saveTextFile(file.name, file.content, file.type);
     setDownloaded(true);
@@ -51,12 +34,14 @@ export function End({ nextLine, seed, stats, text, file, invite, onReminder, onO
     <section className="screen" aria-label={t('end.label')}>
       <div className="step">
         <h2>{t('end.title')}</h2>
-        <div className="card next">
-          <small>{t('end.next')}</small>
-          <q>
-            <MdInline text={nextLine} />
-          </q>
-        </div>
+        {nextLine && (
+          <div className="card next">
+            <small>{t('end.next')}</small>
+            <q>
+              <MdInline text={nextLine} />
+            </q>
+          </div>
+        )}
         {seed && (
           <div className="card">
             <small>{t('end.seed')}</small>
@@ -76,9 +61,7 @@ export function End({ nextLine, seed, stats, text, file, invite, onReminder, onO
             {t(downloaded ? 'end.downloaded' : 'end.download')}
           </button>
           <small>{downloaded ? t('end.downloadedNote', { file: file.name }) : t('end.downloadNote')}</small>
-          <button className="link" type="button" onClick={copyText} aria-live="polite">
-            {t(copy === 'copied' ? 'end.copied' : copy === 'failed' ? 'end.copyFailed' : 'end.copy')}
-          </button>
+          <CopyButton text={text} label="end.copy" />
         </div>
         {invite?.kind === 'reminder' && <ReminderInvite onChosen={onReminder} />}
         {invite?.kind === 'install' && <InstallInvite mode={invite.mode} />}

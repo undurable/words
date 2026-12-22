@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createTranslate, prompts, statsLine } from './strings';
+import { createTranslate, statsLine } from './strings';
 
 describe('createTranslate', () => {
   it('returns the Italian copy by default table', () => {
-    expect(createTranslate('it')('toast.noDelete')).toBe('Qui non si cancella. Vai avanti.');
+    expect(createTranslate('it')('toast.noPaste')).toBe('Qui si scrive, non si incolla.');
   });
 
   it('fills placeholders and leaves unknown ones', () => {
@@ -20,11 +20,5 @@ describe('statsLine', () => {
   });
   it('formats minutes and seconds', () => {
     expect(statsLine(t, 'it', 212, 605)).toBe('212 parole in 10 min 5 s. Il resto è sfumato.');
-  });
-});
-
-describe('prompts', () => {
-  it('has the same number of prompts in every locale', () => {
-    expect(prompts('en')).toHaveLength(prompts('it').length);
   });
 });

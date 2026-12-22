@@ -15,12 +15,11 @@ describe('buildSessionFile', () => {
     startedAt,
     scaffold: 'Marta apre il cassetto.',
     text: '  ## Il biglietto\nTrova un **biglietto**.\n- Lo legge due volte.  ',
-    nextLine: 'Il biglietto è firmato.',
-    labels,
   };
+  const close = { nextLine: 'Il biglietto è firmato.', labels, seed: null };
 
   it('writes Markdown in order, keeping the user\'s own Markdown', () => {
-    const file = buildSessionFile({ ...base, seed: 'Trova un **biglietto**.' });
+    const file = buildSessionFile({ ...base, close: { ...close, seed: 'Trova un **biglietto**.' } });
     expect(file.name).toBe('undurable-words-2026-12-20-0705.md');
     expect(file.type).toBe('text/markdown;charset=utf-8');
     expect(file.content).toBe(
@@ -42,13 +41,22 @@ describe('buildSessionFile', () => {
   });
 
   it('leaves out the seed when nothing was kept', () => {
-    const file = buildSessionFile({ ...base, seed: null });
+    const file = buildSessionFile({ ...base, close });
     expect(file.content).not.toContain('La frase che resta');
     expect(file.content.endsWith('**Domani riparti da qui:** Il biglietto è firmato.\n')).toBe(true);
   });
 
+  it('leaves out the scaffold when the sheet was blank', () => {
+    const file = buildSessionFile({ ...base, scaffold: '', close });
+    expect(file.content.startsWith('# Undurable Words · 2026-12-20\n\n## Il biglietto')).toBe(true);
+  });
+
+  it('has only the text when exported while writing', () => {
+    expect(buildSessionFile({ ...base, scaffold: '', text: 'Una riga.' }).content).toBe('# Undurable Words · 2026-12-20\n\nUna riga.\n');
+  });
+
   it('normalizes line endings to \\n', () => {
-    const file = buildSessionFile({ ...base, text: 'uno\r\ndue\rtre', seed: null });
+    const file = buildSessionFile({ ...base, text: 'uno\r\ndue\rtre' });
     expect(file.content).toContain('uno\ndue\ntre');
     expect(file.content).not.toContain('\r');
   });

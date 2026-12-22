@@ -2,18 +2,17 @@ import type { Locale } from '../types';
 
 /** UI copy, spec §9. `it` is canonical; `en` must have the same keys. */
 const it = {
-  'label.yesterday': 'Ieri ti sei fermato qui',
-  'label.example': 'Riga di esempio. Dopo la prima sessione qui comparirà la tua.',
-  'hint.start': 'Tocca la pagina e scrivi. «Non so cosa scrivere» va bene come prima frase.',
-  'chip.30': '30 s · prova',
-  'chip.2': '2 min · oggi poco',
-  'chip.10': '10 min',
-  'chips.label': 'Durata della sessione',
-  'btn.stuck': 'Non so cosa scrivere',
-  'btn.anotherPrompt': 'Un’altra',
   'btn.done': 'Ho finito',
+  'fullscreen.enter': 'Schermo intero',
+  'duration.label': 'Durata della sessione',
+  'duration.current': 'Durata della sessione: {value}',
+  'duration.min': '{m} min',
+  'duration.none': 'Senza limite',
+  'fullscreen.exit': 'Esci da schermo intero',
   'write.label': 'Scrittura',
-  'write.aria': 'Scrivi qui. Il testo non si può cancellare.',
+  'write.aria': 'Scrivi qui. Si va avanti: si cancella solo dalla fine.',
+  'write.copy': 'Copia',
+  'write.export': 'Esporta (.md)',
   'timeup.title': 'Tempo. Puoi fermarti qui.',
   'timeup.more': 'Ancora 5 minuti',
   'timeup.close': 'Chiudi',
@@ -45,7 +44,6 @@ const it = {
   'end.tomorrow': 'Simula domani',
   'time.min': '{m} min {s} s',
   'time.sec': '{s} s',
-  'toast.noDelete': 'Qui non si cancella. Vai avanti.',
   'toast.noPaste': 'Qui si scrive, non si incolla.',
   'draft.recovered': 'Hai una sessione interrotta',
   'draft.close': 'Chiudi la sessione',
@@ -80,24 +78,22 @@ const it = {
   'seeds.importError': 'Questo file non contiene semi di Undurable Words.',
   'dev.note': 'Build di sviluppo. Quello che scrivi resta solo in questo browser.',
   'dev.reset': 'Azzera',
-  example: 'Marta apre il cassetto e trova un biglietto scritto con la sua stessa calligrafia.',
 } as const;
 
 export type StringKey = keyof typeof it;
 
 const en: Record<StringKey, string> = {
-  'label.yesterday': 'Yesterday you stopped here',
-  'label.example': 'Example line. After your first session, yours will appear here.',
-  'hint.start': 'Tap the page and write. “I don’t know what to write” is a fine first sentence.',
-  'chip.30': '30 s · test',
-  'chip.2': '2 min · not much today',
-  'chip.10': '10 min',
-  'chips.label': 'Session length',
-  'btn.stuck': 'I don’t know what to write',
-  'btn.anotherPrompt': 'Another',
   'btn.done': 'I’m done',
+  'fullscreen.enter': 'Full screen',
+  'duration.label': 'Session length',
+  'duration.current': 'Session length: {value}',
+  'duration.min': '{m} min',
+  'duration.none': 'No limit',
+  'fullscreen.exit': 'Exit full screen',
   'write.label': 'Writing',
-  'write.aria': 'Write here. Text cannot be deleted.',
+  'write.aria': 'Write here. Writing goes forward: you can delete only from the end.',
+  'write.copy': 'Copy',
+  'write.export': 'Export (.md)',
   'timeup.title': 'Time. You can stop here.',
   'timeup.more': '5 more minutes',
   'timeup.close': 'Close',
@@ -129,7 +125,6 @@ const en: Record<StringKey, string> = {
   'end.tomorrow': 'Simulate tomorrow',
   'time.min': '{m} min {s} s',
   'time.sec': '{s} s',
-  'toast.noDelete': 'No deleting here. Keep going.',
   'toast.noPaste': 'You write here, you don’t paste.',
   'draft.recovered': 'You have an interrupted session',
   'draft.close': 'Close the session',
@@ -164,26 +159,6 @@ const en: Record<StringKey, string> = {
   'seeds.importError': 'This file holds no Undurable Words seeds.',
   'dev.note': 'Development build. What you write stays in this browser only.',
   'dev.reset': 'Reset',
-  example: 'Marta opens the drawer and finds a note in her own handwriting.',
-};
-
-const PROMPTS: Record<Locale, readonly string[]> = {
-  it: [
-    'Scrivi «Non so cosa scrivere perché…» e vai avanti senza fermarti.',
-    'Descrivi la stanza in cui sei in tre frasi.',
-    'Scrivi la frase più brutta che ti viene in mente. Poi un’altra.',
-    'Continua la riga con «Ma».',
-    'Scrivi come lo diresti a voce a un amico, senza pensare allo stile.',
-    'Racconta l’ultima cosa che hai visto uscendo di casa.',
-  ],
-  en: [
-    'Write “I don’t know what to write because…” and keep going without stopping.',
-    'Describe the room you are in, in three sentences.',
-    'Write the ugliest sentence you can think of. Then another.',
-    'Continue the line with “But”.',
-    'Write it the way you would say it to a friend, without thinking about style.',
-    'Tell the last thing you saw when you left home.',
-  ],
 };
 
 const TABLES: Record<Locale, Record<StringKey, string>> = { it, en };
@@ -196,10 +171,6 @@ export function createTranslate(locale: Locale): Translate {
     const s = table[key];
     return vars ? s.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m)) : s;
   };
-}
-
-export function prompts(locale: Locale): readonly string[] {
-  return PROMPTS[locale];
 }
 
 /** "N parole in X" with the right plural and duration format. */

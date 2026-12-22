@@ -4,7 +4,8 @@ export type Locale = 'it' | 'en';
 
 export type Settings = {
   locale: Locale;
-  defaultDurationSec: 120 | 600;
+  /** Seconds; 0 means no limit. */
+  defaultDurationSec: number;
   reminderTime?: string; // 'HH:mm'
   /** M3, opt-in: seeds not revisited shrink over days. */
   seedDecay?: boolean;
@@ -13,7 +14,7 @@ export type Settings = {
 export type Draft = {
   id: string;
   startedAt: number;
-  durationSec: number;
+  durationSec: number; // 0: no limit
   extensions: number;
   text: string;
   scaffold: string;

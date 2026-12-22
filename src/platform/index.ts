@@ -12,6 +12,16 @@ export interface Platform {
   keepAwake(): Promise<() => void>;
   /** Ask the platform not to evict local data. Never rejects. */
   persistStorage(): Promise<boolean>;
+  /** Fill the screen, hiding browser and system bars. */
+  fullscreen: {
+    /** False on iPhone, where web pages cannot go full screen. */
+    supported(): boolean;
+    active(): boolean;
+    /** Needs a user gesture. Never rejects. */
+    toggle(): Promise<void>;
+    /** Also reports exits the app did not ask for (Esc, back gesture). */
+    onChange(listener: () => void): () => void;
+  };
 }
 
 type WakeLockSentinelLike = { release(): Promise<void> };
@@ -66,6 +76,23 @@ export const webPlatform: Platform = {
     } catch {
       return false;
     }
+  },
+
+  fullscreen: {
+    supported: () => document.fullscreenEnabled === true,
+    active: () => document.fullscreenElement !== null && document.fullscreenElement !== undefined,
+    async toggle() {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      } catch {
+        // Refused: the page stays as it is.
+      }
+    },
+    onChange(listener) {
+      document.addEventListener('fullscreenchange', listener);
+      return () => document.removeEventListener('fullscreenchange', listener);
+    },
   },
 };
 

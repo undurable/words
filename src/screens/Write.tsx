@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { ProgressBar } from '../components/ProgressBar';
 import { useI18n } from '../i18n/context';
-import { prompts, type StringKey } from '../i18n/strings';
+import { CopyButton } from '../components/CopyButton';
+import { DurationPicker } from '../components/DurationPicker';
 import { Lines, MdInline } from '../components/Markdown';
 import { fadeMarkdown } from '../lib/markdown';
-import { guardReducer, initialGuard, type GuardEvent } from '../lib/guard';
+import { buildSessionFile } from '../lib/sessionFile';
 import { isTimeUp, remainingMs, type TimerRun } from '../lib/timer';
 import { platform } from '../platform';
 import type { Draft } from '../types';
@@ -13,48 +14,49 @@ export type WriteResult = { text: string; startedAt: number; finishedAt: number 
 
 type Props = {
   sessionId: string;
+  /** The user's own line from last time, or '' for a blank sheet. */
   scaffold: string;
-  isExample: boolean;
+  /** Session length in seconds; 0 means no limit. */
   defaultDurationSec: number;
+  onDurationChange: (sec: number) => void;
   onFinish: (result: WriteResult) => void;
   /** Autosave of the session in progress (spec §6). */
   onDraft: (draft: Draft) => void;
-  onOpenSeeds: () => void;
 };
 
 const EXTENSION_SEC = 300;
 const AUTOSAVE_MS = 5000;
 const TOAST_MS = 1800;
 
-const CHIPS: { sec: number; key: StringKey; devOnly?: boolean }[] = [
-  { sec: 30, key: 'chip.30', devOnly: true },
-  { sec: 120, key: 'chip.2' },
-  { sec: 600, key: 'chip.10' },
-];
+/** Moving the mouse this close to the bottom edge shows the controls. */
+const EDGE_PX = 140;
 
-const DELETE_INPUT = /^(deleteContent|deleteWord|deleteSoft|deleteHard|deleteBy|history)/;
 const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 
-export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFinish, onDraft, onOpenSeeds }: Props) {
-  const { t, locale } = useI18n();
+export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft }: Props) {
+  const { t } = useI18n();
   const [text, setText] = useState('');
-  const [duration, setDuration] = useState(defaultDurationSec);
   const [run, setRun] = useState<TimerRun | null>(null);
   const [timeUp, setTimeUp] = useState(false);
-  const [promptIndex, setPromptIndex] = useState<number | null>(null);
+  /** The pointer is at the bottom edge, or the page was tapped. */
+  const [near, setNear] = useState(false);
+  /** Hides the mouse pointer until it moves. */
+  const [typing, setTyping] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() => platform.fullscreen.active());
   const [toast, setToast] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
 
+  const root = useRef<HTMLElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const view = useRef<HTMLDivElement>(null);
-  const guard = useRef(initialGuard());
+  /** The text as of the last input, for autosave and closing. */
+  const latest = useRef('');
   const firstAt = useRef<number | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const extensions = useRef(0);
 
   // Latest values for the native listeners below, which are bound once.
-  const live = useRef({ run, duration, t });
-  live.current = { run, duration, t };
+  const live = useRef({ run, duration: defaultDurationSec, t });
 
   const started = run !== null;
 
@@ -65,13 +67,49 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
     return () => window.clearTimeout(toastTimer.current);
   }, []);
 
-  // Input guard wiring (spec §5). The reducer decides; this only applies.
+  useEffect(() => platform.fullscreen.onChange(() => setFullscreen(platform.fullscreen.active())), []);
+
+  // Keep the sheet above the on-screen keyboard: iOS shrinks only the visual
+  // viewport, so a full-height sheet would hide the caret behind the keys.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      if (!root.current || vv.scale !== 1) return;
+      root.current.style.top = `${vv.offsetTop}px`;
+      root.current.style.height = `${vv.height}px`;
+      if (view.current) view.current.scrollTop = view.current.scrollHeight;
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+    };
+  }, []);
+
+  const commit = (value: string) => {
+    latest.current = value;
+    setText(value);
+    if (live.current.run === null && value.length > 0) {
+      const now = Date.now();
+      firstAt.current = now;
+      setRun({ startedAt: now, durationSec: live.current.duration });
+    }
+  };
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+
+  // Writing goes forward (spec §5): the caret stays at the end, so typing and
+  // deleting both happen there. Pasting is refused.
   useEffect(() => {
     const el = ta.current;
     if (!el) return;
 
-    const nudge = (key: 'toast.noDelete' | 'toast.noPaste') => {
-      setToast(live.current.t(key));
+    const refusePaste = (e: Event) => {
+      e.preventDefault();
+      setToast(live.current.t('toast.noPaste'));
       window.clearTimeout(toastTimer.current);
       toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
     };
@@ -83,53 +121,27 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
       }, 0);
     };
 
-    const apply = (event: GuardEvent) => {
-      const result = guardReducer(guard.current, event);
-      guard.current = result.state;
-      if (el.value !== result.value) {
-        el.value = result.value;
-        toEnd();
-      }
-      if (result.rejected) nudge('toast.noDelete');
-      setText(result.value);
-      if (live.current.run === null && result.value.length > 0) {
-        const now = Date.now();
-        firstAt.current = now;
-        setRun({ startedAt: now, durationSec: live.current.duration });
-      }
+    const onInput = () => {
+      setNear(false);
+      setTyping(true);
+      commitRef.current(el.value);
     };
 
-    const onInput = () => apply({ type: 'input', value: el.value });
-    const onCompStart = () => apply({ type: 'compositionstart' });
-    const onCompEnd = () => apply({ type: 'compositionend', value: el.value });
-
     const onBeforeInput = (e: InputEvent) => {
-      if (DELETE_INPUT.test(e.inputType)) {
-        e.preventDefault();
-        nudge('toast.noDelete');
-      } else if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
-        e.preventDefault();
-        nudge('toast.noPaste');
-      }
+      if (e.inputType.startsWith('history')) e.preventDefault();
+      else if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') refusePaste(e);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key;
-      if (k === 'Backspace' || k === 'Delete') {
-        e.preventDefault();
-        nudge('toast.noDelete');
-      } else if ((e.ctrlKey || e.metaKey) && /^[zyxva]$/i.test(k)) {
-        e.preventDefault();
-        if (/v/i.test(k)) nudge('toast.noPaste');
+      if ((e.ctrlKey || e.metaKey) && /^[zyxva]$/i.test(k)) {
+        if (/v/i.test(k)) refusePaste(e);
+        else e.preventDefault();
       } else if (NAV_KEYS.test(k)) {
         e.preventDefault();
       }
     };
 
-    const onPaste = (e: Event) => {
-      e.preventDefault();
-      nudge('toast.noPaste');
-    };
     const block = (e: Event) => e.preventDefault();
     const onFocus = () => {
       setFocused(true);
@@ -139,13 +151,11 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
 
     const listeners: [string, EventListener][] = [
       ['input', onInput],
-      ['compositionstart', onCompStart],
-      ['compositionend', onCompEnd],
       ['beforeinput', onBeforeInput as EventListener],
       ['keydown', onKeyDown as EventListener],
-      ['paste', onPaste],
+      ['paste', refusePaste],
       ['cut', block],
-      ['drop', onPaste],
+      ['drop', refusePaste],
       ['select', toEnd],
       ['click', toEnd],
       ['mouseup', toEnd],
@@ -153,12 +163,14 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
       ['blur', onBlur],
     ];
     listeners.forEach(([type, fn]) => el.addEventListener(type, fn));
+    // The page was focused on mount, before the focus listener existed.
+    if (document.activeElement === el) setFocused(true);
     return () => listeners.forEach(([type, fn]) => el.removeEventListener(type, fn));
   }, []);
 
   // Time-up from the clock, re-checked on resume (spec §6).
   useEffect(() => {
-    if (!run || timeUp) return;
+    if (!run || run.durationSec === 0 || timeUp) return;
     const check = () => {
       if (isTimeUp(run, Date.now())) setTimeUp(true);
     };
@@ -183,7 +195,7 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
           startedAt: firstAt.current,
           durationSec: run.durationSec,
           extensions: extensions.current,
-          text: guard.current.committed,
+          text: latest.current,
           scaffold,
           updatedAt: Date.now(),
         };
@@ -196,8 +208,8 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
     if (!started) return;
     let lastSaved = '';
     const tick = window.setInterval(() => {
-      if (guard.current.committed === lastSaved) return;
-      lastSaved = guard.current.committed;
+      if (latest.current === lastSaved) return;
+      lastSaved = latest.current;
       saveDraft();
     }, AUTOSAVE_MS);
     const onHidden = () => {
@@ -240,11 +252,11 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
   useLayoutEffect(() => {
     const el = view.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [text, scaffold]);
+  }, [text, scaffold, timeUp]);
 
   const finish = () => {
     if (firstAt.current === null) return;
-    onFinish({ text: guard.current.committed, startedAt: firstAt.current, finishedAt: Date.now() });
+    onFinish({ text: latest.current, startedAt: firstAt.current, finishedAt: Date.now() });
   };
 
   const more = () => {
@@ -254,45 +266,53 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
     focusPage();
   };
 
-  const list = prompts(locale);
-  const showPrompt = (step: number) => {
-    setPromptIndex((i) => ((i ?? 0) + step) % list.length);
+  const toggleFullscreen = () => {
+    void platform.fullscreen.toggle();
     focusPage();
   };
 
+  const exportText = () => {
+    if (firstAt.current === null) return;
+    const file = buildSessionFile({ startedAt: firstAt.current, scaffold, text: latest.current });
+    void platform.saveTextFile(file.name, file.content, file.type);
+    focusPage();
+  };
+
+  // The mouse shows the controls near the bottom edge; a finger, anywhere.
+  // Browsers also fire pointermove without movement when the layout changes.
+  const onPointer = (e: PointerEvent<HTMLElement>) => {
+    if (e.type === 'pointermove' && e.movementX === 0 && e.movementY === 0) return;
+    setTyping(false);
+    setNear(e.pointerType !== 'mouse' || e.clientY > window.innerHeight - EDGE_PX);
+  };
+
+  live.current = { run, duration: defaultDurationSec, t };
+
+  const hidden = started && !near && !timeUp;
+  const empty = text.trim() === '';
   const lines = fadeMarkdown(text);
-  const chips = CHIPS.filter((c) => !c.devOnly || import.meta.env.DEV);
+  // A heading, list or quote starts on its own line, not after the scaffold.
+  const gap = !scaffold ? '' : lines[0] && lines[0].block !== 'p' ? '\n' : ' ';
 
   return (
-    <section className={started ? 'screen write locked' : 'screen write'} aria-label={t('write.label')}>
-      <ProgressBar run={timeUp ? null : run} />
-      <div className="meta">
-        <span className="label">{t(isExample ? 'label.example' : 'label.yesterday')}</span>
-        <div className="chips" role="group" aria-label={t('chips.label')} inert={started}>
-          {chips.map((c) => (
-            <button
-              key={c.sec}
-              type="button"
-              className="chip"
-              aria-pressed={duration === c.sec}
-              onClick={() => {
-                setDuration(c.sec);
-                focusPage();
-              }}
-            >
-              {t(c.key)}
-            </button>
-          ))}
-        </div>
-      </div>
+    <section
+      ref={root}
+      className={['write', hidden && 'quiet', typing && 'typing'].filter(Boolean).join(' ')}
+      aria-label={t('write.label')}
+      onPointerMove={onPointer}
+      onPointerDown={onPointer}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && setNear(false)}
+    >
+      <ProgressBar run={timeUp || run?.durationSec === 0 ? null : run} />
 
       <div className={focused ? 'sheet focus' : 'sheet'}>
         <div className="view" ref={view} aria-hidden="true">
-          <span className="scaf">
-            <MdInline text={scaffold} />
-          </span>
-          {/* A heading, list or quote starts on its own line, not after the scaffold. */}
-          {lines[0] && lines[0].block !== 'p' ? '\n' : ' '}
+          {scaffold && (
+            <span className="scaf">
+              <MdInline text={scaffold} />
+            </span>
+          )}
+          {gap}
           <Lines lines={lines} after={<i className="caret" />} />
         </div>
         <textarea
@@ -308,47 +328,46 @@ export function Write({ sessionId, scaffold, isExample, defaultDurationSec, onFi
         </div>
       </div>
 
-      <div className="foot">
+      {timeUp && (
+        <div className="foot timeup">
+          <p>{t('timeup.title')}</p>
+          <div>
+            <button className="btn ghost" type="button" onClick={more}>
+              {t('timeup.more')}
+            </button>
+            <button className="btn" type="button" onClick={finish}>
+              {t('timeup.close')}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="foot controls">
         {!started && (
-          <div className="hints">
-            <span>{t('hint.start')}</span>
-            <span className="hint-actions">
-              <button className="link" type="button" onClick={onOpenSeeds}>
-                {t('seeds.link')}
-              </button>
-              <button className="chip" type="button" onClick={() => showPrompt(0)}>
-                {t('btn.stuck')}
-              </button>
-            </span>
-          </div>
+          <DurationPicker
+            value={defaultDurationSec}
+            onChange={(sec) => {
+              onDurationChange(sec);
+              focusPage();
+            }}
+          />
         )}
-        {promptIndex !== null && (
-          <div className="prompt">
-            <span>{list[promptIndex]}</span>
-            <button className="link" type="button" onClick={() => showPrompt(1)}>
-              {t('btn.anotherPrompt')}
+        {platform.fullscreen.supported() && (
+          <button className="link" type="button" onClick={toggleFullscreen}>
+            {t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
+          </button>
+        )}
+        {started && !empty && (
+          <>
+            <CopyButton text={text} label="write.copy" />
+            <button className="link" type="button" onClick={exportText}>
+              {t('write.export')}
             </button>
-          </div>
-        )}
-        {started && !timeUp && (
-          <div className="done-row">
-            <button className="link" type="button" onClick={finish}>
-              {t('btn.done')}
-            </button>
-          </div>
-        )}
-        {timeUp && (
-          <div className="timeup">
-            <p>{t('timeup.title')}</p>
-            <div>
-              <button className="btn ghost" type="button" onClick={more}>
-                {t('timeup.more')}
+            {!timeUp && (
+              <button className="link done" type="button" onClick={finish}>
+                {t('btn.done')}
               </button>
-              <button className="btn" type="button" onClick={finish}>
-                {t('timeup.close')}
-              </button>
-            </div>
-          </div>
+            )}
+          </>
         )}
       </div>
     </section>
