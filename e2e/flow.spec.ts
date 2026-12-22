@@ -60,15 +60,34 @@ async function throughToEnd(page: Page, text: string, keep: number | null = null
   await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible({ timeout: 10_000 });
 }
 
-test('1. first run is a blank sheet, focused, with full screen as the only control', async ({ page }) => {
+test('1. first run is a blank sheet, focused, with three quiet icons as the only controls', async ({ page }) => {
   await page.goto('/');
   await expect(page$(page)).toBeFocused();
   await expect(page.locator('.sheet.focus .caret')).toHaveCSS('opacity', '1');
   await expect(page.locator('.caret')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('.view')).toHaveText('');
-  await expect(page.locator('#root button')).toHaveText(['', 'Schermo intero']);
+  await expect(page.locator('#root button:visible')).toHaveText(['', '', '']);
+  await expect(page.getByRole('button', { name: "Che cos'è Undurable Words" })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Durata della sessione: 10 min' })).toBeVisible();
-  expect((await page.locator('#root').innerText()).trim()).toBe('Schermo intero');
+  await expect(page.getByRole('button', { name: 'Schermo intero' })).toBeVisible();
+  expect((await page.locator('#root').innerText()).trim()).toBe('');
+});
+
+test('the "?" opens the about page over the sheet and closes back onto it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  const about = page.getByRole('dialog', { name: 'Undurable Words scripta volant' });
+  await expect(about).toBeVisible();
+  await expect(about).toContainText('Un posto per cominciare a scrivere.');
+  await page.getByRole('button', { name: 'Torna al foglio' }).click();
+  await expect(about).toBeHidden();
+  await expect(page$(page)).toBeFocused();
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await page.keyboard.press('Escape');
+  await expect(about).toBeHidden();
+  await expect(page$(page)).toBeFocused();
+  await write(page, 'Via.');
+  await expect(page.getByRole('button', { name: "Che cos'è Undurable Words" })).toHaveCount(0);
 });
 
 test('the stopwatch sets the session length, remembered, and hides once writing starts', async ({ page }) => {
@@ -112,7 +131,8 @@ test('2. typing starts the timer and hides every control until the pointer nears
   await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
   await toEdge(page);
   await expect(page.locator('.controls')).toHaveCSS('opacity', '1');
-  await expect(page.locator('.controls button')).toHaveText(['Schermo intero', 'Copia', 'Esporta (.md)', 'Ho finito']);
+  await expect(page.locator('.controls button')).toHaveText(['', 'Copia', 'Esporta (.md)', 'Ho finito']);
+  await expect(page.locator('.controls .icon')).toHaveAccessibleName('Schermo intero');
   await page.mouse.move(120, 220);
   await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
 });
@@ -232,6 +252,31 @@ test('7. End downloads the .md and copies the text, without network', async ({ p
   await expect(page.getByRole('button', { name: 'Copiato' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Prima frase.\nSeconda frase.');
   expect(requests.filter((u) => !u.startsWith('blob:'))).toEqual([]);
+});
+
+test('"Invia" hands the .md to the system share sheet, without network', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { shared: { name: string; text: string }[] };
+    w.shared = [];
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        for (const f of data.files ?? []) w.shared.push({ name: f.name, text: await f.text() });
+      },
+    });
+  });
+  await page.goto('/');
+  await throughToEnd(page, 'Prima frase.\nSeconda frase.');
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(r.url()));
+  await page.getByRole('button', { name: 'Invia il testo' }).click();
+  await expect(page.getByRole('button', { name: 'Inviato' })).toBeVisible();
+  const shared = await page.evaluate(() => (window as unknown as { shared: { name: string; text: string }[] }).shared);
+  expect(shared).toHaveLength(1);
+  expect(shared[0].name).toMatch(/^undurable-words-.*\.md$/);
+  expect(shared[0].text).toContain('Prima frase.\nSeconda frase.');
+  expect(requests).toEqual([]);
 });
 
 test('8. reload mid-session recovers the draft', async ({ page }) => {
@@ -425,4 +470,117 @@ test('M4: seeds export to JSON and import on another device, merging by id', asy
   await expect(other.locator('.seed-item')).toHaveCount(1);
   await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') });
   await expect(other.getByText('Questo file non contiene semi di Undurable Words.')).toBeVisible();
+});
+
+const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
+
+/** Links a (mocked) Telegram bot from the Semi page, then goes back to End. */
+async function linkTelegram(page: Page) {
+  await page.getByRole('button', { name: 'Semi' }).click();
+  await page.getByLabel('Token del bot').fill(TOKEN);
+  await page.getByLabel(/Chat o canale/).fill('-1001234567890');
+  await page.getByRole('button', { name: 'Collega' }).click();
+  await expect(page.getByText('Collegato a -1001234567890.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Torna indietro' }).click();
+}
+
+test('M5: a linked Telegram bot receives the session as a .md document', async ({ page }) => {
+  const calls: { url: string; body: string }[] = [];
+  await page.route('https://api.telegram.org/**', async (route) => {
+    calls.push({ url: route.request().url(), body: route.request().postDataBuffer()?.toString('utf8') ?? '' });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"result":{}}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await throughToEnd(page, 'Prima frase.\nSeconda frase.');
+  await linkTelegram(page);
+  expect(calls.map((c) => c.url)).toEqual([`https://api.telegram.org/bot${TOKEN}/sendMessage`]);
+
+  await page.getByRole('button', { name: 'Invia a Telegram' }).click();
+  await expect(page.getByRole('button', { name: 'Inviato a Telegram' })).toBeVisible();
+  const doc = calls[1];
+  expect(doc.url).toBe(`https://api.telegram.org/bot${TOKEN}/sendDocument`);
+  expect(doc.body).toContain('-1001234567890');
+  expect(doc.body).toMatch(/filename="undurable-words-.*\.md"/);
+  expect(doc.body).toContain('Prima frase.\nSeconda frase.');
+  expect(Object.keys(await readStore(page))).not.toContain('outbox');
+});
+
+test('M5: offline, the session waits in the outbox and goes when back online', async ({ page }) => {
+  let online = true;
+  const docs: string[] = [];
+  await page.route('https://api.telegram.org/**', async (route) => {
+    if (!online) return route.abort('internetdisconnected');
+    if (route.request().url().endsWith('/sendDocument')) docs.push(route.request().postDataBuffer()?.toString('utf8') ?? '');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await throughToEnd(page, 'Una frase da non perdere.');
+  await linkTelegram(page);
+
+  online = false;
+  await page.getByRole('button', { name: 'Invia a Telegram' }).click();
+  await expect(page.getByRole('button', { name: 'Partirà appena torni online' })).toBeVisible();
+  const store = (await readStore(page)) as { outbox: { file: { content: string } }[] };
+  expect(store.outbox).toHaveLength(1);
+  expect(store.outbox[0].file.content).toContain('Una frase da non perdere.');
+
+  online = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(async () => Object.keys(await readStore(page))).not.toContain('outbox');
+  expect(docs).toHaveLength(1);
+  expect(docs[0]).toContain('Una frase da non perdere.');
+});
+
+test('M5: a refused token is not linked', async ({ page }) => {
+  await page.route('https://api.telegram.org/**', (route) =>
+    route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false}', headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.goto('/');
+  await throughToEnd(page, 'Prima frase.');
+  await page.getByRole('button', { name: 'Semi' }).click();
+  await page.getByLabel('Token del bot').fill(TOKEN);
+  await page.getByLabel(/Chat o canale/).fill('@mio_archivio');
+  await page.getByRole('button', { name: 'Collega' }).click();
+  await expect(page.getByText(/Telegram non ha accettato/)).toBeVisible();
+  const { state } = (await readStore(page)) as { state: { settings: { telegram?: unknown } } };
+  expect(state.settings.telegram).toBeUndefined();
+});
+
+test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-up', async ({ page }) => {
+  const docs: string[] = [];
+  await page.route('https://api.telegram.org/**', async (route) => {
+    if (route.request().url().endsWith('/sendDocument')) docs.push(route.request().postDataBuffer()?.toString('utf8') ?? '');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.clock.install();
+  await page.goto('/');
+  // Without a linked bot there is no "Di getto".
+  await expect(page.getByRole('button', { name: /^Di getto/ })).toHaveCount(0);
+  await throughToEnd(page, 'Prima frase.');
+  await linkTelegram(page);
+  await page.getByRole('button', { name: 'Fatto' }).click();
+
+  const toggle = page.getByRole('button', { name: /^Di getto/ });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await write(page, 'Avanti');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Control+Backspace');
+  await expect(page$(page)).toHaveValue('Avanti');
+  await expect(page.getByText('Di getto: si va solo avanti.')).toBeVisible();
+  await page.keyboard.type(' sempre.');
+  await toEdge(page);
+  await expect(page.getByRole('button', { name: 'Copia' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ho finito' })).toBeVisible();
+
+  await page.clock.fastForward(601_000);
+  await expect(page.getByText('Tempo. Puoi fermarti qui.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Cosa succede subito dopo?' })).toBeVisible();
+  await expect.poll(() => docs.length).toBe(1);
+  expect(docs[0]).toContain('Avanti sempre.');
+  await page.getByRole('button', { name: 'Non lo so ancora' }).click();
+  await page.getByRole('button', { name: 'Non tenere niente' }).click();
+  await expect(page.getByText('Il testo è partito per Telegram.')).toBeVisible({ timeout: 10_000 });
+  const { state } = (await readStore(page)) as { state: { settings: { getto?: boolean } } };
+  expect(state.settings.getto).toBe(true);
 });

@@ -9,7 +9,7 @@ export const durationLabel = (t: Translate, sec: number) =>
   sec === 0 ? t('duration.none') : sec < 60 ? t('time.sec', { s: sec }) : t('duration.min', { m: sec / 60 });
 
 /** A quiet stopwatch that opens the list of lengths. */
-export function DurationPicker({ value, onChange }: { value: number; onChange: (sec: number) => void }) {
+export function DurationPicker({ value, onChange, allowNone = true }: { value: number; onChange: (sec: number) => void; allowNone?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -38,7 +38,7 @@ export function DurationPicker({ value, onChange }: { value: number; onChange: (
       </button>
       {open && (
         <div className="duration-menu" role="group" aria-label={t('duration.label')}>
-          {OPTIONS.map((sec) => (
+          {OPTIONS.filter((sec) => allowNone || sec !== 0).map((sec) => (
             <button
               key={sec}
               type="button"

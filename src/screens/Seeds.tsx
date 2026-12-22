@@ -1,7 +1,9 @@
 import { useState, type ChangeEvent } from 'react';
+import { ArchiveSettings } from '../components/ArchiveSettings';
 import { MdInline } from '../components/Markdown';
 import { useI18n } from '../i18n/context';
 import { decayStage, decayedText } from '../lib/decay';
+import type { SendOutcome, TelegramConfig } from '../lib/telegram';
 import type { Seed } from '../types';
 
 type Props = {
@@ -14,13 +16,19 @@ type Props = {
   /** Resolves to the number of new seeds; rejects when the file is not valid. */
   onImport: (json: string) => Promise<number>;
   onBack: () => void;
+  archive: {
+    config: TelegramConfig | undefined;
+    pending: number;
+    onLink: (config: TelegramConfig) => Promise<SendOutcome>;
+    onUnlink: () => void;
+  };
 };
 
 /**
  * The kept seeds (spec §10, M3 and M4): re-read them, restart from one,
  * opt in to decay, export and import.
  */
-export function Seeds({ seeds, decay, onOpen, onRestart, onDecayChange, onExport, onImport, onBack }: Props) {
+export function Seeds({ seeds, decay, onOpen, onRestart, onDecayChange, onExport, onImport, onBack, archive }: Props) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
   const [importMsg, setImportMsg] = useState<string | null>(null);
@@ -101,6 +109,8 @@ export function Seeds({ seeds, decay, onOpen, onRestart, onDecayChange, onExport
         <p role="status" aria-live="polite" className="note">
           {importMsg}
         </p>
+
+        <ArchiveSettings {...archive} />
 
         <div className="row">
           <button className="btn" type="button" onClick={onBack}>

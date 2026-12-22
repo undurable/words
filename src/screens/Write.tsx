@@ -2,7 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { ProgressBar } from '../components/ProgressBar';
 import { useI18n } from '../i18n/context';
 import { CopyButton } from '../components/CopyButton';
+import { ShareButton } from '../components/ShareButton';
+import { ArchiveButton } from '../components/ArchiveButton';
+import type { ArchiveResult } from '../archive';
+import type { SessionFile } from '../lib/sessionFile';
 import { DurationPicker } from '../components/DurationPicker';
+import { GettoToggle } from '../components/GettoToggle';
+import { guardReducer, initialGuard } from '../lib/guard';
+import { About } from '../components/About';
 import { Lines, MdInline } from '../components/Markdown';
 import { fadeMarkdown } from '../lib/markdown';
 import { buildSessionFile } from '../lib/sessionFile';
@@ -10,7 +17,7 @@ import { isTimeUp, remainingMs, type TimerRun } from '../lib/timer';
 import { platform } from '../platform';
 import type { Draft } from '../types';
 
-export type WriteResult = { text: string; startedAt: number; finishedAt: number };
+export type WriteResult = { text: string; startedAt: number; finishedAt: number; getto?: boolean };
 
 type Props = {
   sessionId: string;
@@ -22,9 +29,17 @@ type Props = {
   onFinish: (result: WriteResult) => void;
   /** Autosave of the session in progress (spec §6). */
   onDraft: (draft: Draft) => void;
+  /** Sends to the linked archive (M5); absent when no archive is linked. */
+  onArchive?: (file: SessionFile) => Promise<ArchiveResult>;
+  /** "Di getto" can be chosen (a bot is linked), and whether it is on. */
+  gettoAvailable?: boolean;
+  getto?: boolean;
+  onGettoChange?: (on: boolean) => void;
 };
 
 const EXTENSION_SEC = 300;
+/** "Di getto" needs an end: "no limit" becomes the default length. */
+const GETTO_FALLBACK_SEC = 600;
 const AUTOSAVE_MS = 5000;
 const TOAST_MS = 1800;
 
@@ -33,7 +48,7 @@ const EDGE_PX = 140;
 
 const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 
-export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft }: Props) {
+export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const [run, setRun] = useState<TimerRun | null>(null);
@@ -55,8 +70,12 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const toastTimer = useRef<number | undefined>(undefined);
   const extensions = useRef(0);
 
+  const duration = getto && defaultDurationSec === 0 ? GETTO_FALLBACK_SEC : defaultDurationSec;
+  /** "Di getto": the text that can no longer be deleted. */
+  const guard = useRef(initialGuard());
+
   // Latest values for the native listeners below, which are bound once.
-  const live = useRef({ run, duration: defaultDurationSec, t });
+  const live = useRef({ run, duration, t, getto });
 
   const started = run !== null;
 
@@ -96,6 +115,8 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
       const now = Date.now();
       firstAt.current = now;
       setRun({ startedAt: now, durationSec: live.current.duration });
+      // A keystroke counts as a user gesture, so full screen is allowed here.
+      if (live.current.getto && platform.fullscreen.supported() && !platform.fullscreen.active()) void platform.fullscreen.toggle();
     }
   };
   const commitRef = useRef(commit);
@@ -107,11 +128,15 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     const el = ta.current;
     if (!el) return;
 
-    const refusePaste = (e: Event) => {
-      e.preventDefault();
-      setToast(live.current.t('toast.noPaste'));
+    const say = (key: 'toast.noPaste' | 'toast.getto') => {
+      setToast(live.current.t(key));
       window.clearTimeout(toastTimer.current);
       toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+    };
+
+    const refusePaste = (e: Event) => {
+      e.preventDefault();
+      say('toast.noPaste');
     };
 
     const toEnd = () => {
@@ -121,14 +146,37 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
       }, 0);
     };
 
+    // "Di getto": whatever slipped past beforeinput (mobile keyboards) is put back.
+    const guarded = (event: Parameters<typeof guardReducer>[1]) => {
+      const r = guardReducer(guard.current, event);
+      guard.current = r.state;
+      if (r.value !== el.value) {
+        el.value = r.value;
+        toEnd();
+      }
+      if (r.rejected) say('toast.getto');
+      return r.value;
+    };
+
     const onInput = () => {
       setNear(false);
       setTyping(true);
-      commitRef.current(el.value);
+      commitRef.current(live.current.getto ? guarded({ type: 'input', value: el.value }) : el.value);
+    };
+
+    const onCompositionStart = () => {
+      if (live.current.getto) guarded({ type: 'compositionstart' });
+    };
+    const onCompositionEnd = () => {
+      if (live.current.getto) commitRef.current(guarded({ type: 'compositionend', value: el.value }));
     };
 
     const onBeforeInput = (e: InputEvent) => {
       if (e.inputType.startsWith('history')) e.preventDefault();
+      else if (live.current.getto && e.inputType.startsWith('delete') && e.cancelable) {
+        e.preventDefault();
+        say('toast.getto');
+      }
       else if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') refusePaste(e);
     };
 
@@ -152,6 +200,8 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     const listeners: [string, EventListener][] = [
       ['input', onInput],
       ['beforeinput', onBeforeInput as EventListener],
+      ['compositionstart', onCompositionStart],
+      ['compositionend', onCompositionEnd],
       ['keydown', onKeyDown as EventListener],
       ['paste', refusePaste],
       ['cut', block],
@@ -198,6 +248,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
           text: latest.current,
           scaffold,
           updatedAt: Date.now(),
+          ...(getto ? { getto: true } : {}),
         };
   const saveDraft = useRef(() => {
     const draft = draftRef.current();
@@ -256,8 +307,15 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
 
   const finish = () => {
     if (firstAt.current === null) return;
-    onFinish({ text: latest.current, startedAt: firstAt.current, finishedAt: Date.now() });
+    onFinish({ text: latest.current, startedAt: firstAt.current, finishedAt: Date.now(), ...(getto ? { getto: true } : {}) });
   };
+
+  // "Di getto" has no TimeUp: the session closes, and the text is sent.
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    if (timeUp && getto) finishRef.current();
+  }, [timeUp, getto]);
 
   const more = () => {
     extensions.current += 1;
@@ -271,9 +329,12 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     focusPage();
   };
 
+  const currentFile = () =>
+    firstAt.current === null ? null : buildSessionFile({ startedAt: firstAt.current, scaffold, text: latest.current });
+
   const exportText = () => {
-    if (firstAt.current === null) return;
-    const file = buildSessionFile({ startedAt: firstAt.current, scaffold, text: latest.current });
+    const file = currentFile();
+    if (!file) return;
     void platform.saveTextFile(file.name, file.content, file.type);
     focusPage();
   };
@@ -286,7 +347,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     setNear(e.pointerType !== 'mouse' || e.clientY > window.innerHeight - EDGE_PX);
   };
 
-  live.current = { run, duration: defaultDurationSec, t };
+  live.current = { run, duration, t, getto };
 
   const hidden = started && !near && !timeUp;
   const empty = text.trim() === '';
@@ -328,7 +389,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
         </div>
       </div>
 
-      {timeUp && (
+      {timeUp && !getto && (
         <div className="foot timeup">
           <p>{t('timeup.title')}</p>
           <div>
@@ -342,26 +403,59 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
         </div>
       )}
       <div className="foot controls">
-        {!started && (
-          <DurationPicker
-            value={defaultDurationSec}
-            onChange={(sec) => {
-              onDurationChange(sec);
-              focusPage();
-            }}
-          />
-        )}
-        {platform.fullscreen.supported() && (
-          <button className="link" type="button" onClick={toggleFullscreen}>
-            {t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
-          </button>
-        )}
+        <div className="icons">
+          {!started && <About onClose={focusPage} />}
+          {!started && (
+            <DurationPicker
+              value={duration}
+              allowNone={!getto}
+              onChange={(sec) => {
+                onDurationChange(sec);
+                focusPage();
+              }}
+            />
+          )}
+          {!started && gettoAvailable && onGettoChange && (
+            <GettoToggle
+              on={getto}
+              onChange={(on) => {
+                onGettoChange(on);
+                focusPage();
+              }}
+            />
+          )}
+          {platform.fullscreen.supported() && (
+            <button
+              className="icon"
+              type="button"
+              aria-label={t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
+              title={t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
+              aria-pressed={fullscreen}
+              onClick={toggleFullscreen}
+            >
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                {fullscreen ? (
+                  <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                ) : (
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                )}
+              </svg>
+            </button>
+          )}
+        </div>
         {started && !empty && (
           <>
-            <CopyButton text={text} label="write.copy" />
-            <button className="link" type="button" onClick={exportText}>
-              {t('write.export')}
-            </button>
+            {/* "Di getto": nothing to take away mid-session; it all goes at the end. */}
+            {!getto && (
+              <>
+                <CopyButton text={text} label="write.copy" />
+                <button className="link" type="button" onClick={exportText}>
+                  {t('write.export')}
+                </button>
+                <ShareButton file={currentFile} label="write.share" onDone={focusPage} />
+                {onArchive && <ArchiveButton file={currentFile} send={onArchive} onDone={focusPage} />}
+              </>
+            )}
             {!timeUp && (
               <button className="link done" type="button" onClick={finish}>
                 {t('btn.done')}

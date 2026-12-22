@@ -3,6 +3,9 @@ import { useI18n } from '../i18n/context';
 import { CopyButton } from '../components/CopyButton';
 import { InstallInvite } from '../components/InstallInvite';
 import { MdInline } from '../components/Markdown';
+import { ShareButton } from '../components/ShareButton';
+import { ArchiveButton } from '../components/ArchiveButton';
+import type { ArchiveResult } from '../archive';
 import { ReminderInvite } from '../components/ReminderInvite';
 import type { SessionFile } from '../lib/sessionFile';
 import { platform } from '../platform';
@@ -20,9 +23,13 @@ type Props = {
   onReminder: (time: string) => void;
   onOpenSeeds: () => void;
   onDone: () => void;
+  /** Sends to the linked archive (M5); absent when no archive is linked. */
+  onArchive?: (file: SessionFile) => Promise<ArchiveResult>;
+  /** "Di getto": how the automatic send went. */
+  archived?: ArchiveResult | 'sending';
 };
 
-export function End({ nextLine, seed, stats, text, file, invite, onReminder, onOpenSeeds, onDone }: Props) {
+export function End({ nextLine, seed, stats, text, file, invite, onReminder, onOpenSeeds, onDone, onArchive, archived }: Props) {
   const { t } = useI18n();
   const [downloaded, setDownloaded] = useState(false);
   const download = async () => {
@@ -51,6 +58,11 @@ export function End({ nextLine, seed, stats, text, file, invite, onReminder, onO
           </div>
         )}
         <p>{stats}</p>
+        {archived && (
+          <p className="note" role="status" aria-live="polite">
+            {t(`end.archived.${archived}`)}
+          </p>
+        )}
         <div className="download">
           <button className="btn ghost" type="button" onClick={download}>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -62,6 +74,8 @@ export function End({ nextLine, seed, stats, text, file, invite, onReminder, onO
           </button>
           <small>{downloaded ? t('end.downloadedNote', { file: file.name }) : t('end.downloadNote')}</small>
           <CopyButton text={text} label="end.copy" />
+          <ShareButton file={() => file} label="end.share" />
+          {onArchive && <ArchiveButton file={() => file} send={onArchive} />}
         </div>
         {invite?.kind === 'reminder' && <ReminderInvite onChosen={onReminder} />}
         {invite?.kind === 'install' && <InstallInvite mode={invite.mode} />}

@@ -25,7 +25,7 @@ Long-form manuscript management, revision tools, full-text export beyond the per
 ## 3. Platform and stack (proposal, see section 11)
 
 - Mobile-first PWA, installable, fully offline, usable on desktop.
-- React + TypeScript + Vite. No backend in v1. Local-first storage in IndexedDB (`idb`). No telemetry, no network requests after load.
+- React + TypeScript + Vite. No backend in v1. Local-first storage in IndexedDB (`idb`). No telemetry, no network requests after load, with one opt-in exception: once the user links a Telegram bot (M5), sessions they send go to `api.telegram.org`, and nowhere else.
 - Open source. Code and docs in English. UI strings in an i18n table, `it` default, `en` second.
 
 ## 4. Screens and state machine
@@ -35,10 +35,10 @@ Flow: `Write` -> (`TimeUp`) -> `NextLine` -> `Seed` -> `End` -> `Write`.
 ### Write
 
 - The whole window is the sheet: no header, border, label, hint or duration choice. On load, focus the writing surface. First run: a blank sheet with a steady caret (it never blinks). Later: the scaffold line (the user’s own next line) in muted italic, with the caret right after it and no label.
-- Before the first keystroke the only controls are, bottom left, a stopwatch icon and ‘Schermo intero’. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
-- ‘Schermo intero’ is shown where the Fullscreen API exists (not on iPhone). Browsers require a tap or click, so the app cannot open full screen by itself. Entering returns focus to the page. In full screen the control reads ‘Esci da schermo intero’; Esc and the back gesture also work.
-- After the first keystroke every control is hidden, and so is the mouse pointer while typing. The controls appear when the mouse comes within 140 px of the bottom edge, on a tap anywhere, or on keyboard focus: ‘Schermo intero’, ‘Copia’, ‘Esporta (.md)’ and ‘Ho finito’. They stay visible during `TimeUp`.
-- ‘Copia’ and ‘Esporta (.md)’ work at any time on the whole text so far, like those on `End`. The exported file has no closing lines yet.
+- Before the first keystroke the only controls are three icons, bottom left: a question mark (‘Che cos’è Undurable Words’), a stopwatch and a full-screen icon (‘Schermo intero’). The question mark opens an about page over the sheet, as a modal dialog: the wordmark UNDURABLE WORDS with scripta volant under it, four short paragraphs on what the app is for and how it works, and ‘Torna al foglio’ (Esc also closes it). Closing returns focus to the page. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
+- The full-screen icon is shown where the Fullscreen API exists (not on iPhone). Browsers require a tap or click, so the app cannot open full screen by itself. Entering returns focus to the page. In full screen its label is ‘Esci da schermo intero’ and the icon points inward; Esc and the back gesture also work.
+- After the first keystroke every control is hidden, and so is the mouse pointer while typing. The controls appear when the mouse comes within 140 px of the bottom edge, on a tap anywhere, or on keyboard focus: the full-screen icon, ‘Copia’, ‘Esporta (.md)’, ‘Invia’ (only where the system share sheet exists) and ‘Ho finito’. They stay visible during `TimeUp`.
+- ‘Copia’, ‘Esporta (.md)’ and ‘Invia’ work at any time on the whole text so far, like those on `End`. The exported or sent file has no closing lines yet.
 - The timer starts on the first `input` event. Progress line fixed at the top of the viewport, 2 px, accent color, shrinking linearly. No numeric countdown anywhere.
 - Fade: word opacity depends on its distance `d` from the last word. `d < 30` gives 1. Otherwise `max(0.14, 1 - (d - 30) / 70)`. The scroll container masks the top 56 px with a gradient and stays scrolled to the caret.
 - Pasting shows a toast for 1.8 s: ‘Qui si scrive, non si incolla.’
@@ -71,9 +71,11 @@ Below them, a download button ‘Scarica il testo (.md)’ saves the session as 
 
 Under the download, a quiet link ‘Copia il testo’ puts the session text alone on the clipboard (trimmed, without the scaffold, next line or seed). For 2 s it then reads ‘Copiato’, or ‘Non sono riuscito a copiare’ if the platform refuses. Copying also goes through the `platform` interface. The copied text keeps its Markdown markers.
 
+Beside it, a quiet link ‘Invia il testo’ hands the same `.md` file to the system share sheet (Web Share), from which the user picks Telegram, mail, notes or any other app. It is shown only where the platform has a share sheet (most phones; most desktop browsers have none). The file goes as a file where the platform accepts files, else as text. The app itself makes no network request: the receiving app does the sending. For 2 s the link then reads ‘Inviato’, or ‘Non sono riuscito a inviare’ on failure; cancelling the sheet says nothing. Sharing goes through the `platform` interface.
+
 A dev-only button ‘Simula domani’ returns to `Write` as if it were the next day. In production, a quiet ‘Fatto’ returns to an idle screen.
 
-**On leaving `End`, the full session text is deleted.** Only `nextLine` and the kept `Seed` are persisted. The download and the copy do not change this: the app keeps no record of them.
+**On leaving `End`, the full session text is deleted.** Only `nextLine` and the kept `Seed` are persisted. The download, the copy and the share do not change this: the app keeps no record of them.
 
 ## 5. Writing forward
 
@@ -82,6 +84,7 @@ Input:
 - The caret always stays at the end of the text: force it there on focus, click and select. Typing and deleting (Backspace, delete-word, mobile keyboards, autocorrect) both work, from the end only.
 - Block cut, paste, drop, undo, redo, select-all, arrow keys, Home, End, PageUp, PageDown. Paste shows ‘Qui si scrive, non si incolla.’
 - A page emptied by deleting leaves no draft.
+- Exception, ‘Di getto’ sessions (M5): nothing can be deleted, not even at the end. `beforeinput` deletions are cancelled, and the append-only guard (`lib/guard.ts`) puts back whatever a mobile keyboard changes anyway; only the word being composed may change. Each refusal shows ‘Di getto: si va solo avanti.’ for 1.8 s.
 
 ## 6. Timer and persistence
 
@@ -94,13 +97,16 @@ Input:
 ## 7. Data model
 
 ```ts
-type Settings = { locale: 'it' | 'en'; defaultDurationSec: number; reminderTime?: string; seedDecay?: boolean }; // defaultDurationSec: 0 = no limit; reminderTime 'HH:mm'; seedDecay: M3 opt-in
-type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; scaffold: string; updatedAt: number }; // updatedAt: last autosave, ends the session clock on recovery
+type Settings = { locale: 'it' | 'en'; defaultDurationSec: number; reminderTime?: string; seedDecay?: boolean; telegram?: { token: string; chatId: string }; getto?: boolean }; // defaultDurationSec: 0 = no limit; reminderTime 'HH:mm'; seedDecay: M3 opt-in; telegram, getto: M5 opt-in
+type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; scaffold: string; updatedAt: number; getto?: boolean }; // updatedAt: last autosave, ends the session clock on recovery; getto: sent to the archive when recovered
 type Seed = { id: string; text: string; createdAt: number; renewedAt: number; sourceSessionId: string }; // renewedAt: last visit, decay counts from here (createdAt for older seeds)
 type AppState = { nextLine: string | null; seeds: Seed[]; settings: Settings };
+type OutboxItem = { id: string; file: { name: string; content: string; type: string }; createdAt: number; attempts: number }; // M5, key 'outbox'
 ```
 
 Session text is never stored after the close ritual. Stats (words, seconds) are shown once and not kept in v1. The Markdown download is built from the in-memory session at `End` and adds nothing to the data model.
+
+The one exception is the outbox (M5): a session sent to the linked Telegram archive is stored first, as its `.md`, and deleted as soon as Telegram accepts it. It waits there while offline or while the link is broken, and is retried at launch, on `online` and when the app comes back to the front. An item is never dropped unsent; unlinking the bot keeps the waiting items for the next link. The bot token and chat id stay on the device, in `Settings`, and are never part of the seeds export.
 
 ## 8. Visual design
 
@@ -130,10 +136,13 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 | btn.done | Ho finito |
 | write.copy | Copia |
 | write.export | Esporta (.md) |
+| write.share | Invia |
 | duration.current | Durata della sessione: {value} |
 | duration.none | Senza limite |
 | fullscreen.enter | Schermo intero |
 | fullscreen.exit | Esci da schermo intero |
+| about.open | Che cos’è Undurable Words |
+| about.close | Torna al foglio |
 | timeup.title | Tempo. Puoi fermarti qui. |
 | timeup.more | Ancora 5 minuti |
 | timeup.close | Chiudi |
@@ -154,8 +163,12 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 | end.copy | Copia il testo |
 | end.copied | Copiato |
 | end.copyFailed | Non sono riuscito a copiare |
+| end.share | Invia il testo |
+| share.done | Inviato |
+| share.failed | Non sono riuscito a inviare |
 | end.done | Fatto |
 | toast.noPaste | Qui si scrive, non si incolla. |
+| toast.getto | Di getto: si va solo avanti. |
 | draft.recovered | Hai una sessione interrotta |
 | draft.close | Chiudi la sessione |
 | install.text | Aggiungila alla Home: si apre con un tocco, senza barra del browser. |
@@ -198,6 +211,11 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
   - Decay is off until the user ticks ‘Lascia sfumare i semi che non rileggi’ on that page. With it on, a seed unvisited for 7 days shows its first clause (up to the first `,` `;` `:` or dash, else the first half of the words, followed by `…`; seeds of three words or fewer stay whole); after 21 days its three longest words in original order, joined by ` · `. It stops there and is never deleted. Decayed seeds are shown muted and italic, without Markdown.
   - The full text is always kept. Tapping a seed shows it whole and renews it (re-reading). ‘Riparti da qui’ under an open seed makes it the scaffold of the next session and renews it (rewriting).
   - No counters, no warnings, no ‘you lost’ messages (P6).
+- **M5** An external archive of sessions, and ‘Di getto’ sessions. Decided 2026-12-22.
+  - ‘Invia’ (`Write`) and ‘Invia il testo’ (`End`) hand the `.md` to the system share sheet where one exists (section 4). No network request from the app.
+  - Telegram archive, opt-in, on the ‘Semi’ page: ‘Archivio su Telegram’, two lines of help (create a bot with @BotFather, add it to the chat or channel as an admin), ‘Token del bot’, ‘Chat o canale’ and \[Collega\]. Linking sends a test message (‘Undurable Words è collegato. Qui arriveranno i tuoi testi.’) and keeps the link only if Telegram accepts it; otherwise it says why (bad format, refused, offline). Once linked: ‘Collegato a <chat>.’ and ‘Scollega’, plus ‘N testi aspettano di partire.’ while the outbox is not empty. No invitation anywhere: the section is only there (P1, P6).
+  - With a link, ‘Invia a Telegram’ appears beside ‘Invia’ in `Write` and on `End`. It sends the session `.md` as a document (`sendDocument`, caption: its heading), through the outbox (section 7): ‘Inviato a Telegram’, ‘Partirà appena torni online’ or ‘Telegram rifiuta: ricollega il bot nei Semi’, for 2.5 s. Requests are FormData with no custom header (CORS simple requests: the Bot API answers preflights with 501). Errors: network, 429 and 5xx are retried; other 4xx mean the link must be fixed.
+  - ‘Di getto’: with a link, a paper-plane icon joins the stopwatch before the first keystroke (label ‘Di getto: niente cancellazioni, e allo scadere il testo parte da solo per Telegram’, pressed when on, accent color). The choice is remembered in `Settings.getto`. In a ‘Di getto’ session: the first keystroke also enters full screen where supported; nothing can be deleted (section 5); ‘Senza limite’ is not offered, and a stored ‘no limit’ becomes 10 min; copy, export and send are hidden while writing (only full screen and ‘Ho finito’ remain); there is no `TimeUp`. At time-up, or on ‘Ho finito’, the text as written (no closing lines) goes to the outbox and is sent, and the flow continues to `NextLine`. `End` then reads ‘Il testo è partito per Telegram.’, ‘Il testo partirà per Telegram appena torni online.’ or the refusal line. A recovered ‘Di getto’ draft is sent the same way when closed.
 - **M4** JSON export and import of seeds. Sync stays out of scope. On the ‘Semi’ page:
   - ‘Esporta i semi (.json)’ saves `undurable-words-semi-YYYY-MM-DD.json`: `{ "format": "undurable-words/seeds", "version": 1, "exportedAt": ISO, "seeds": Seed[] }`. Only seeds: no session text, settings or flags.
   - ‘Importa semi (.json)’ reads such a file and merges by `id`: new seeds are added; an existing seed keeps its text and takes the most recent `renewedAt`. Missing optional fields are filled (`id` generated, `createdAt` now, `renewedAt` = `createdAt`, `sourceSessionId` ‘import’). A file that is not a seeds export, or a seed without text, is rejected with ‘Questo file non contiene semi di Undurable Words.’ The result is announced: ‘N semi importati.’ or ‘Nessun seme nuovo nel file.’
@@ -210,6 +228,9 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 
 Decided:
 
+- 2026-12-22: the session can be sent to another app through the system share sheet (‘Invia’ in `Write`, ‘Invia il testo’ on `End`), as a step towards an external archive of sessions (Telegram, mail). No network request from the app. An opt-in Telegram bot and a ‘Di getto’ mode (no deleting, sent automatically at time-up) are planned next.
+- 2026-12-22 (M5): an opt-in Telegram bot archives sessions, the only network requests the app makes, and only after the user links it. Email was left out: a browser cannot send mail without a server, and ‘Invia’ through the share sheet already reaches mail apps. ‘Di getto’ (the user’s ‘kamikaze’ mode, renamed) is offered only with a linked bot, since only the bot can send without a tap.
+- 2026-12-22: ‘Schermo intero’ becomes an icon, and a question-mark icon before it opens an about page (wordmark, subtitle, a short explanation of the project). Shown before the first keystroke only, like the stopwatch. Its copy lives in the i18n table (`about.*`).
 - 2026-12-20: each session can be downloaded as a `.txt` file from the `End` screen (section 4). The app still keeps no session text.
 - 2026-12-20: the `End` screen can also copy the session text (text only) to the clipboard (section 4).
 - 2026-12-20 (M3, M4): seeds are browsable on a ‘Semi’ page (section 10), where decay is opted into and seeds are exported and imported. Decay at 7 and 21 days; re-reading or restarting from a seed renews it.
@@ -226,13 +247,13 @@ Decided:
 
 **E2E (Playwright, mobile viewport):**
 
-1. First run is a blank, focused sheet with ‘Schermo intero’ as the only control; full screen toggles and typing works right after it.
+1. First run is a blank, focused sheet whose only controls are the about, stopwatch and full-screen icons; full screen toggles and typing works right after it.
 2. Typing starts the timer and hides every control; the bottom edge or a tap brings them back.
 3. Backspace deletes from the end; arrows and paste do nothing. Copy and export work while writing.
 4. Time-up, then ‘Ancora 5 minuti’.
 5. NextLine fallback uses the last sentence.
 6. After Seed and End, storage holds only `nextLine` and the kept seed.
-7. On End, ‘Scarica il testo’ downloads a `.md` whose content contains the full session text, and makes no network request. ‘Copia il testo’ puts exactly the session text on the clipboard.
+7. On End, ‘Scarica il testo’ downloads a `.md` whose content contains the full session text, and makes no network request. ‘Copia il testo’ puts exactly the session text on the clipboard. ‘Invia il testo’ hands the `.md` to the share sheet (stubbed), with no network request.
 8. Reload mid-session recovers the draft.
 9. Offline load works.
 10. Reduced motion makes the dissolve instant.
@@ -241,6 +262,8 @@ Decided:
 13. ‘Semi’ opens from `End`; going back returns to `End`; ‘Riparti da qui’ makes the seed the scaffold.
 14. With decay on, a seed unvisited for 30 days shows keywords, reading renews it, 8 more days show its first clause; with decay off nothing changes.
 15. Seeds export to JSON (no session text) and import in a fresh browser; importing again adds nothing; an invalid file is rejected.
+16. M5: linking a (mocked) Telegram bot sends a test message; ‘Invia a Telegram’ sends the `.md` as a document; offline, the session waits in the outbox and goes on `online`; a refused token is not linked.
+17. M5: ‘Di getto’ is absent without a link; with one, Backspace and delete-word change nothing, copy is hidden, there is no `TimeUp`, and the text is sent at time-up.
 
 ## 13. Distribution and install
 
@@ -274,4 +297,4 @@ v1 ships as an installable PWA. At M2 the reminder was solved with a calendar ev
 - Cold open to a blinking caret in under 1 s on a mid-range phone.
 - At most three actions from launch to writing: open the app, tap the page (or ‘Schermo intero’), type.
 - Lighthouse PWA and accessibility checks pass.
-- No network requests after the first load.
+- No network requests after the first load, unless the user has linked a Telegram bot (M5).

@@ -15,6 +15,9 @@ import { buildSeedsExport, mergeSeeds, parseSeedsExport, seedsFileName } from '.
 import { renew } from './lib/decay';
 import { Write, type WriteResult } from './screens/Write';
 import * as storage from './storage';
+import { archiveSession, flushArchive, type ArchiveResult } from './archive';
+import type { SessionFile } from './lib/sessionFile';
+import type { TelegramConfig } from './lib/telegram';
 import type { Draft } from './types';
 
 const SEED_LIMIT = 14;
@@ -25,7 +28,14 @@ const SEED_LIMIT = 14;
  * The session text lives in React state and in the `draft` record only;
  * the draft is deleted as soon as the session is closed.
  */
-type Session = WriteResult & { id: string; scaffold: string; nextLine: string; seed: string | null };
+type Session = WriteResult & {
+  id: string;
+  scaffold: string;
+  nextLine: string;
+  seed: string | null;
+  /** "Di getto" (M5): how the automatic send went. */
+  archived?: ArchiveResult | 'sending';
+};
 
 type Screen = 'recover' | 'write' | 'next' | 'seed' | 'end' | 'seeds';
 
@@ -67,6 +77,52 @@ function Flow({ initial }: { initial: Loaded }) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [invite, setInvite] = useState<ComponentProps<typeof End>['invite']>(null);
 
+  const telegram = persisted.settings.telegram;
+  /** Sessions waiting in the outbox (M5). */
+  const [pending, setPending] = useState(0);
+
+  // Retry the outbox at launch, when the network returns and when the app
+  // comes back to the front. Without a linked bot this makes no request.
+  useEffect(() => {
+    const retry = () => {
+      if (document.visibilityState === 'visible') void flushArchive(telegram).then(setPending);
+    };
+    retry();
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [telegram]);
+
+  const onArchive = telegram
+    ? async (file: SessionFile) => {
+        const { result, pending: left } = await archiveSession(telegram, file);
+        setPending(left);
+        return result;
+      }
+    : undefined;
+
+  const onLinkArchive = async (config: TelegramConfig) => {
+    const outcome = await platform.channel.sendMessage(config, t('archive.hello'));
+    if (outcome === 'sent') update((p) => ({ ...p, settings: { ...p.settings, telegram: config } }));
+    return outcome;
+  };
+
+  /** "Di getto": the text goes as it was at time-up, without closing lines. */
+  const autoArchive = (s: Pick<Session, 'id' | 'startedAt' | 'scaffold' | 'text'>) => {
+    if (!telegram || !s.text.trim()) return undefined;
+    const file = buildSessionFile({ startedAt: s.startedAt, scaffold: s.scaffold, text: s.text });
+    void archiveSession(telegram, file).then(({ result, pending: left }) => {
+      setPending(left);
+      setSession((cur) => (cur && cur.id === s.id ? { ...cur, archived: result } : cur));
+    });
+    return 'sending' as const;
+  };
+
+  const onUnlinkArchive = () => update((p) => ({ ...p, settings: { ...p.settings, telegram: undefined } }));
+
   const scaffold = persisted.nextLine ?? '';
   const sentences = session ? splitSentences(session.text, locale) : [];
 
@@ -78,13 +134,14 @@ function Flow({ initial }: { initial: Loaded }) {
   };
 
   const onWritten = (result: WriteResult) => {
-    setSession({ ...result, id: sessionId, scaffold, nextLine: '', seed: null });
+    const s: Session = { ...result, id: sessionId, scaffold, nextLine: '', seed: null };
+    setSession({ ...s, archived: result.getto ? autoArchive(s) : undefined });
     setScreen('next');
   };
 
   const onRecoverClose = () => {
     if (!draft) return;
-    setSession({
+    const s: Session = {
       id: draft.id,
       text: draft.text,
       scaffold: draft.scaffold,
@@ -92,7 +149,8 @@ function Flow({ initial }: { initial: Loaded }) {
       finishedAt: draft.updatedAt,
       nextLine: '',
       seed: null,
-    });
+    };
+    setSession({ ...s, archived: draft.getto ? autoArchive(s) : undefined });
     setDraft(null);
     setScreen('next');
   };
@@ -205,6 +263,10 @@ function Flow({ initial }: { initial: Loaded }) {
           onDurationChange={(sec) => update((p) => ({ ...p, settings: { ...p.settings, defaultDurationSec: sec } }))}
           onFinish={onWritten}
           onDraft={saveDraft}
+          onArchive={onArchive}
+          gettoAvailable={telegram !== undefined}
+          getto={telegram !== undefined && persisted.settings.getto === true}
+          onGettoChange={(on) => update((p) => ({ ...p, settings: { ...p.settings, getto: on } }))}
         />
       )}
       {screen === 'next' && <NextLine onDone={onNextLine} />}
@@ -225,6 +287,8 @@ function Flow({ initial }: { initial: Loaded }) {
           onReminder={onReminder}
           onOpenSeeds={() => setScreen('seeds')}
           onDone={begin}
+          onArchive={onArchive}
+          archived={session.archived}
         />
       )}
 
@@ -238,6 +302,7 @@ function Flow({ initial }: { initial: Loaded }) {
           onExport={onExportSeeds}
           onImport={onImportSeeds}
           onBack={() => (session ? setScreen('end') : begin())}
+          archive={{ config: telegram, pending, onLink: onLinkArchive, onUnlink: onUnlinkArchive }}
         />
       )}
 

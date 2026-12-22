@@ -1,3 +1,5 @@
+import { classify, sendDocumentRequest, sendMessageRequest, type SendOutcome, type TelegramConfig, type TelegramRequest } from '../lib/telegram';
+
 /**
  * Thin seam for platform features (spec §13), so a native shell can
  * replace the web implementations without touching the app.
@@ -6,6 +8,22 @@
 export interface Platform {
   /** Save a text file on the device. Must not use the network. */
   saveTextFile(name: string, content: string, type?: string): Promise<void>;
+  /** True when the system share sheet is available (mostly phones). */
+  canShare(): boolean;
+  /**
+   * Hand the session to the system share sheet (Telegram, mail, notes...).
+   * Sends the `.md` as a file when the platform takes files, else as text.
+   * The app itself makes no network request. Needs a user gesture.
+   */
+  share(file: { name: string; content: string; type: string }, title: string): Promise<'shared' | 'cancelled' | 'failed'>;
+  /**
+   * The opt-in archive (M5). The only network requests the app makes, and
+   * only once the user has linked a bot. Never rejects.
+   */
+  channel: {
+    sendFile(config: TelegramConfig, file: { name: string; content: string; type: string }, caption: string): Promise<SendOutcome>;
+    sendMessage(config: TelegramConfig, text: string): Promise<SendOutcome>;
+  };
   /** Put text on the system clipboard. Rejects if the platform refuses. */
   copyText(text: string): Promise<void>;
   /** Keep the screen on. Resolves to a release function; never rejects. */
@@ -24,6 +42,16 @@ export interface Platform {
   };
 }
 
+async function post({ url, body }: TelegramRequest): Promise<SendOutcome> {
+  try {
+    // FormData and no headers: a simple request, with no CORS preflight.
+    const res = await fetch(url, { method: 'POST', body, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    return classify(res.status);
+  } catch {
+    return classify('network');
+  }
+}
+
 type WakeLockSentinelLike = { release(): Promise<void> };
 
 export const webPlatform: Platform = {
@@ -39,6 +67,30 @@ export const webPlatform: Platform = {
     a.remove();
     // Some browsers read the URL after click() returns.
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+
+  canShare: () => typeof navigator.share === 'function',
+
+  async share(file, title) {
+    if (typeof navigator.share !== 'function') return 'failed';
+    let data: ShareData = { title, text: file.content };
+    try {
+      const asFile = new File([file.content], file.name, { type: file.type.split(';')[0] });
+      if (navigator.canShare?.({ files: [asFile] })) data = { title, files: [asFile] };
+    } catch {
+      // No File constructor or no file sharing: fall back to text.
+    }
+    try {
+      await navigator.share(data);
+      return 'shared';
+    } catch (e) {
+      return e instanceof DOMException && e.name === 'AbortError' ? 'cancelled' : 'failed';
+    }
+  },
+
+  channel: {
+    sendFile: (config, file, caption) => post(sendDocumentRequest(config, file, caption)),
+    sendMessage: (config, text) => post(sendMessageRequest(config, text)),
   },
 
   async copyText(text) {

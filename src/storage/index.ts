@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { isOutboxItem, type OutboxItem } from '../lib/outbox';
 import type { AppState, Draft, Settings } from '../types';
 
 /**
@@ -6,7 +7,9 @@ import type { AppState, Draft, Settings } from '../types';
  *
  * - `state`: what survives a session (next line, kept seeds, settings, flags).
  * - `draft`: the session in progress, autosaved while writing and deleted
- *   once the session is closed. Session text is never kept anywhere else.
+ *   once the session is closed.
+ * - `outbox`: sessions waiting for the linked archive (M5), deleted as they
+ *   are sent. Session text is never kept anywhere else.
  */
 
 export type Flags = {
@@ -22,8 +25,8 @@ export type Stored = AppState & { flags: Flags };
 
 interface Schema extends DBSchema {
   kv: {
-    key: 'state' | 'draft';
-    value: Stored | Draft;
+    key: 'state' | 'draft' | 'outbox';
+    value: Stored | Draft | OutboxItem[];
   };
 }
 
@@ -96,6 +99,17 @@ export async function saveDraft(draft: Draft): Promise<void> {
 
 export async function deleteDraft(): Promise<void> {
   await (await db()).delete('kv', 'draft');
+}
+
+export async function loadOutbox(): Promise<OutboxItem[]> {
+  const value = await (await db()).get('kv', 'outbox');
+  return Array.isArray(value) ? value.filter(isOutboxItem) : [];
+}
+
+export async function saveOutbox(items: OutboxItem[]): Promise<void> {
+  const database = await db();
+  if (items.length === 0) await database.delete('kv', 'outbox');
+  else await database.put('kv', items, 'outbox');
 }
 
 /** Dev reset: forget everything. */
