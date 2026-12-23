@@ -212,14 +212,14 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
   - Decay is off until the user ticks ‘Lascia sfumare i semi che non rileggi’ on that page. With it on, a seed unvisited for 7 days shows its first clause (up to the first `,` `;` `:` or dash, else the first half of the words, followed by `…`; seeds of three words or fewer stay whole); after 21 days its three longest words in original order, joined by ` · `. It stops there and is never deleted. Decayed seeds are shown muted and italic, without Markdown.
   - The full text is always kept. Tapping a seed shows it whole and renews it (re-reading). ‘Riparti da qui’ under an open seed makes it the scaffold of the next session and renews it (rewriting).
   - No counters, no warnings, no ‘you lost’ messages (P6).
+- **M4** JSON export and import of seeds. Sync stays out of scope. On the ‘Semi’ page:
+  - ‘Esporta i semi (.json)’ saves `undurable-words-semi-YYYY-MM-DD.json`: `{ "format": "undurable-words/seeds", "version": 1, "exportedAt": ISO, "seeds": Seed[] }`. Only seeds: no session text, settings or flags.
+  - ‘Importa semi (.json)’ reads such a file and merges by `id`: new seeds are added; an existing seed keeps its text and takes the most recent `renewedAt`. Missing optional fields are filled (`id` generated, `createdAt` now, `renewedAt` = `createdAt`, `sourceSessionId` ‘import’). A file that is not a seeds export, or a seed without text, is rejected with ‘Questo file non contiene semi di Undurable Words.’ The result is announced: ‘N semi importati.’ or ‘Nessun seme nuovo nel file.’
 - **M5** An external archive of sessions, and ‘Di getto’ sessions. Decided 2026-12-22.
   - ‘Invia’ (`Write`) and ‘Invia il testo’ (`End`) hand the `.md` to the system share sheet where one exists (section 4). No network request from the app.
   - Telegram archive, opt-in, on the ‘Semi’ page: ‘Archivio su Telegram’, two lines of help (create a bot with @BotFather, add it to the chat or channel as an admin), ‘Token del bot’, ‘Chat o canale’ and \[Collega\]. Linking sends a test message (‘Undurable Words è collegato. Qui arriveranno i tuoi testi.’) and keeps the link only if Telegram accepts it; otherwise it says why (bad format, refused, offline). Once linked: ‘Collegato a <chat>.’ and ‘Scollega’, plus ‘N testi aspettano di partire.’ while the outbox is not empty. No invitation anywhere: the section is only there (P1, P6).
   - With a link, ‘Invia a Telegram’ appears beside ‘Invia’ in `Write` and on `End`. It sends the session `.md` as a document (`sendDocument`, caption: its heading), through the outbox (section 7): ‘Inviato a Telegram’, ‘Partirà appena torni online’ or ‘Telegram rifiuta: ricollega il bot nei Semi’, for 2.5 s. Requests are FormData with no custom header (CORS simple requests: the Bot API answers preflights with 501). Errors: network, 429 and 5xx are retried; other 4xx mean the link must be fixed.
   - ‘Di getto’: with a link, a paper-plane icon joins the stopwatch before the first keystroke (label ‘Di getto: niente cancellazioni, e allo scadere il testo parte da solo per Telegram’, pressed when on, accent color). The choice is remembered in `Settings.getto`. In a ‘Di getto’ session: the first keystroke also enters full screen where supported; nothing can be deleted (section 5); ‘Senza limite’ is not offered, and a stored ‘no limit’ becomes 10 min; copy, export and send are hidden while writing (only full screen and ‘Ho finito’ remain); there is no `TimeUp`. At time-up, or on ‘Ho finito’, the text as written (no closing lines) goes to the outbox and is sent, and the flow continues to `NextLine`. `End` then reads ‘Il testo è partito per Telegram.’, ‘Il testo partirà per Telegram appena torni online.’ or the refusal line. A recovered ‘Di getto’ draft is sent the same way when closed.
-- **M4** JSON export and import of seeds. Sync stays out of scope. On the ‘Semi’ page:
-  - ‘Esporta i semi (.json)’ saves `undurable-words-semi-YYYY-MM-DD.json`: `{ "format": "undurable-words/seeds", "version": 1, "exportedAt": ISO, "seeds": Seed[] }`. Only seeds: no session text, settings or flags.
-  - ‘Importa semi (.json)’ reads such a file and merges by `id`: new seeds are added; an existing seed keeps its text and takes the most recent `renewedAt`. Missing optional fields are filled (`id` generated, `createdAt` now, `renewedAt` = `createdAt`, `sourceSessionId` ‘import’). A file that is not a seeds export, or a seed without text, is rejected with ‘Questo file non contiene semi di Undurable Words.’ The result is announced: ‘N semi importati.’ or ‘Nessun seme nuovo nel file.’
 
 ## 11. Open decisions
 
@@ -232,7 +232,7 @@ Decided:
 - 2026-12-22: the session can be sent to another app through the system share sheet (‘Invia’ in `Write`, ‘Invia il testo’ on `End`), as a step towards an external archive of sessions (Telegram, mail). No network request from the app. An opt-in Telegram bot and a ‘Di getto’ mode (no deleting, sent automatically at time-up) are planned next.
 - 2026-12-22 (M5): an opt-in Telegram bot archives sessions, the only network requests the app makes, and only after the user links it. Email was left out: a browser cannot send mail without a server, and ‘Invia’ through the share sheet already reaches mail apps. ‘Di getto’ (the user’s ‘kamikaze’ mode, renamed) is offered only with a linked bot, since only the bot can send without a tap.
 - 2026-12-22: ‘Schermo intero’ becomes an icon, and a question-mark icon before it opens an about page (wordmark, subtitle, a short explanation of the project). Shown before the first keystroke only, like the stopwatch. Its copy lives in the i18n table (`about.*`).
-- 2026-12-20: each session can be downloaded as a `.txt` file from the `End` screen (section 4). The app still keeps no session text.
+- 2026-12-20: each session can be downloaded from the `End` screen (section 4), as a `.md` file since the Markdown decision of the same day (first planned as `.txt`). The app still keeps no session text.
 - 2026-12-20: the `End` screen can also copy the session text (text only) to the clipboard (section 4).
 - 2026-12-20 (M3, M4): seeds are browsable on a ‘Semi’ page (section 10), where decay is opted into and seeds are exported and imported. Decay at 7 and 21 days; re-reading or restarting from a seed renews it.
 - 2026-12-20 (M2): the daily reminder is a recurring calendar event (`.ics`), not a push server or a Capacitor shell. It is offered on the first completed session’s `End`; the install invitation moves to the second one, so each `End` shows at most one invitation.
@@ -295,7 +295,7 @@ v1 ships as an installable PWA. At M2 the reminder was solved with a calendar ev
 
 ## 14. Definition of done (v1)
 
-- Cold open to a blinking caret in under 1 s on a mid-range phone.
+- Cold open to a steady caret (it never blinks, section 4) in under 1 s on a mid-range phone.
 - At most three actions from launch to writing: open the app, tap the page (or ‘Schermo intero’), type.
 - Lighthouse PWA and accessibility checks pass.
 - No network requests after the first load, unless the user has linked a Telegram bot (M5).
