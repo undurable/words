@@ -31,6 +31,15 @@ describe('splitSentences (it)', () => {
     expect(splitSentences('«Vieni?» disse. «No.»', 'it')).toEqual(['«Vieni?» disse.', '«No.»']);
   });
 
+  it('splits sentences written without capitals', () => {
+    expect(splitSentences('prima frase. seconda frase. «terza.» quarta', 'it')).toEqual([
+      'prima frase.',
+      'seconda frase.',
+      '«terza.»',
+      'quarta',
+    ]);
+  });
+
   it('treats a newline as a break, also before lowercase', () => {
     expect(splitSentences('prima riga\nseconda riga senza punto', 'it')).toEqual([
       'prima riga',
