@@ -136,7 +136,7 @@ function Flow({ initial, onLocaleChange }: { initial: Loaded; onLocaleChange: (l
   };
 
   const onWritten = (result: WriteResult) => {
-    const s: Session = { ...result, id: sessionId, scaffold, nextLine: '', seed: null };
+    const s: Session = { ...result, id: sessionId, scaffold: result.getto ? scaffold : '', nextLine: '', seed: null };
     setSession({ ...s, archived: result.getto ? autoArchive(s) : undefined });
     setScreen('next');
   };

@@ -19,9 +19,16 @@ import type { Draft, Locale } from '../types';
 
 export type WriteResult = { text: string; startedAt: number; finishedAt: number; getto?: boolean };
 
+/** The text an ordinary session opens with: the next line and a space. */
+export const openingText = (scaffold: string) => (scaffold ? `${scaffold} ` : '');
+
 type Props = {
   sessionId: string;
-  /** The user's own line from last time, or '' for a blank sheet. */
+  /**
+   * The user's own line from last time, or '' for a blank sheet. Ordinary
+   * sessions open with it as the start of the text, editable like the rest;
+   * "Di getto" shows it as a fixed scaffold before the text (spec §4, §5).
+   */
   scaffold: string;
   /** Session length in seconds; 0 means no limit. */
   defaultDurationSec: number;
@@ -55,7 +62,10 @@ const clampCursor = (c: Cursor, n: number): Cursor =>
 
 export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange }: Props) {
   const { t } = useI18n();
-  const [text, setText] = useState('');
+  const opening = openingText(scaffold);
+  /** The next line as a fixed scaffold: "Di getto" only. */
+  const fixed = getto ? scaffold : '';
+  const [text, setText] = useState(() => (getto ? '' : opening));
   const [run, setRun] = useState<TimerRun | null>(null);
   const [timeUp, setTimeUp] = useState(false);
   /** The pointer is at the bottom edge, or the page was tapped. */
@@ -66,7 +76,10 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const [toast, setToast] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   /** Caret and selection in the text (ordinary sessions; "Di getto" stays at the end). */
-  const [cursor, setCursor] = useState<Cursor>({ start: 0, end: 0, focus: 0 });
+  const [cursor, setCursor] = useState<Cursor>(() => {
+    const n = getto ? 0 : opening.length;
+    return { start: n, end: n, focus: n };
+  });
 
   const root = useRef<HTMLElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -76,7 +89,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   /** The x the caret keeps across Up and Down presses. */
   const goalX = useRef<number | null>(null);
   /** The text as of the last input, for autosave and closing. */
-  const latest = useRef('');
+  const latest = useRef(getto ? '' : opening);
   const firstAt = useRef<number | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const extensions = useRef(0);
@@ -96,6 +109,20 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     focusPage();
     return () => window.clearTimeout(toastTimer.current);
   }, []);
+
+  // Before the first keystroke, "Di getto" can be switched: the next line
+  // moves between the text (ordinary) and the fixed scaffold ("Di getto").
+  useEffect(() => {
+    const el = ta.current;
+    if (!el || live.current.run !== null) return;
+    const value = getto ? '' : opening;
+    guard.current = initialGuard();
+    el.value = value;
+    el.setSelectionRange(value.length, value.length);
+    latest.current = value;
+    setText(value);
+    setCursor({ start: value.length, end: value.length, focus: value.length });
+  }, [getto, opening]);
 
   useEffect(() => platform.fullscreen.onChange(() => setFullscreen(platform.fullscreen.active())), []);
 
@@ -120,9 +147,10 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   }, []);
 
   const commit = (value: string) => {
+    if (live.current.run === null && value === latest.current) return;
     latest.current = value;
     setText(value);
-    if (live.current.run === null && value.length > 0) {
+    if (live.current.run === null) {
       const now = Date.now();
       firstAt.current = now;
       setRun({ startedAt: now, durationSec: live.current.duration });
@@ -236,7 +264,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
         const i = [...node.childNodes].findIndex((k) => k.contains(box));
         return off <= i ? 0 : len;
       }
-      // The scaffold comes before the text.
+      // The "Di getto" scaffold comes before the text.
       return box.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING ? 0 : len;
     };
 
@@ -431,8 +459,10 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
           startedAt: firstAt.current,
           durationSec: run.durationSec,
           extensions: extensions.current,
-          text: latest.current,
-          scaffold,
+          // A page left as it was opened holds nothing to keep: an empty
+          // text deletes the draft.
+          text: !getto && latest.current === opening ? '' : latest.current,
+          scaffold: fixed,
           updatedAt: Date.now(),
           ...(getto ? { getto: true } : {}),
         };
@@ -501,7 +531,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     const margin = 64;
     if (c.top < v.top + margin) el.scrollTop -= v.top + margin - c.top;
     else if (c.bottom > v.bottom - margin) el.scrollTop += c.bottom - (v.bottom - margin);
-  }, [text, scaffold, timeUp, cursor, atEnd]);
+  }, [text, fixed, timeUp, cursor, atEnd]);
 
   const finish = () => {
     if (firstAt.current === null) return;
@@ -528,7 +558,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   };
 
   const currentFile = () =>
-    firstAt.current === null ? null : buildSessionFile({ startedAt: firstAt.current, scaffold, text: latest.current });
+    firstAt.current === null ? null : buildSessionFile({ startedAt: firstAt.current, scaffold: fixed, text: latest.current });
 
   const exportText = () => {
     const file = currentFile();
@@ -552,7 +582,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const shown: Cursor = getto ? { start: text.length, end: text.length, focus: text.length } : clampCursor(cursor, text.length);
   const lines = fadeMarkdown(text, shown.focus);
   // A heading, list or quote starts on its own line, not after the scaffold.
-  const gap = !scaffold ? '' : lines[0] && lines[0].block !== 'p' ? '\n' : ' ';
+  const gap = !fixed ? '' : lines[0] && lines[0].block !== 'p' ? '\n' : ' ';
 
   return (
     <section
@@ -567,9 +597,9 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
 
       <div className={focused ? 'sheet focus' : 'sheet'}>
         <div className="view" ref={view} aria-hidden="true">
-          {scaffold && (
+          {fixed && (
             <span className="scaf">
-              <MdInline text={scaffold} />
+              <MdInline text={fixed} />
             </span>
           )}
           {gap}

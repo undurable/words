@@ -379,10 +379,10 @@ test('M0 data in localStorage moves to IndexedDB', async ({ page }) => {
     localStorage.setItem('undurable-words:v1', JSON.stringify({ nextLine: 'Riga da M0.', seeds: [] }));
   });
   await page.goto('/');
-  await expect(page.locator('.scaf')).toHaveText('Riga da M0.');
+  await expect(page$(page)).toHaveValue('Riga da M0. ');
   expect(await page.evaluate(() => localStorage.getItem('undurable-words:v1'))).toBeNull();
   await page.reload();
-  await expect(page.locator('.scaf')).toHaveText('Riga da M0.');
+  await expect(page$(page)).toHaveValue('Riga da M0. ');
 });
 
 test('live Markdown styles headings, emphasis, lists and quotes without changing the text', async ({ page }) => {
@@ -440,10 +440,27 @@ test('M3: Seeds opens from End, re-reads, and restarts from a seed', async ({ pa
   await page.getByRole('button', { name: 'Semi' }).click();
   await item.click();
   await page.getByRole('button', { name: 'Riparti da qui' }).click();
-  await expect(page.locator('.scaf')).toHaveText(SEED_TEXT);
-  // A heading in the first line starts on its own line, after the user's line.
-  await write(page, '# Titolo');
-  expect(await page.locator('.view').evaluate((v) => v.textContent)).toBe(`${SEED_TEXT}\n# Titolo`);
+  // The seed opens the next session's text, as ordinary words.
+  await expect(page$(page)).toHaveValue(`${SEED_TEXT} `);
+  await expect(page.locator('.scaf')).toHaveCount(0);
+});
+
+test('the next line opens the text, and can be deleted', async ({ page }) => {
+  await page.goto('/');
+  await throughToEnd(page, 'Prima sessione.');
+  await page.getByRole('button', { name: /Fatto|Simula domani/ }).click();
+  const ta = page$(page);
+  await expect(ta).toHaveValue('Prima sessione. ');
+  await expect(ta).toBeFocused();
+  // Left as it was opened, the page holds nothing to keep.
+  await page.waitForTimeout(5_500);
+  expect(Object.keys(await readStore(page))).not.toContain('draft');
+  // Deleting the line works like deleting any other words.
+  for (let i = 0; i < 'Prima sessione. '.length; i++) await page.keyboard.press('Backspace');
+  await expect(ta).toHaveValue('');
+  await write(page, 'Tutto nuovo.');
+  await expect(ta).toHaveValue('Tutto nuovo.');
+  await expect(page.locator('.view')).toHaveText('Tutto nuovo.');
 });
 
 test('M3: opt-in decay shortens unvisited seeds, and reading renews them', async ({ page }) => {
