@@ -78,7 +78,13 @@ test('the "?" opens the about page over the sheet and closes back onto it', asyn
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   const about = page.getByRole('dialog', { name: 'Undurable Words scripta volant' });
   await expect(about).toBeVisible();
-  await expect(about).toContainText('Un posto per cominciare a scrivere.');
+  await expect(about).toContainText('Sbiadiscono sullo schermo, non si perdono.');
+  await about.getByRole('button', { name: 'English' }).click();
+  await expect(about).toContainText('They fade on screen; they are not lost.');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect.poll(async () => ((await readStore(page)) as { state?: { settings: { locale: string } } }).state?.settings.locale).toBe('en');
+  await about.getByRole('button', { name: 'Italiano' }).click();
+  await expect(about).toContainText('Sbiadiscono sullo schermo, non si perdono.');
   await page.getByRole('button', { name: 'Torna al foglio' }).click();
   await expect(about).toBeHidden();
   await expect(page$(page)).toBeFocused();

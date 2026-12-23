@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
+import type { Locale } from '../types';
 
 const PARAGRAPHS = ['about.p1', 'about.p2', 'about.p3', 'about.p4'] as const;
+
+/** Each language named in itself. */
+const LANGUAGES: { locale: Locale; name: string }[] = [
+  { locale: 'it', name: 'Italiano' },
+  { locale: 'en', name: 'English' },
+];
 
 /**
  * A quiet "?" that opens a page about the project, over the sheet. It is a
  * modal dialog: the session underneath is untouched, and Esc closes it.
  */
-export function About({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
+export function About({ onClose, onLocaleChange }: { onClose: () => void; onLocaleChange?: (locale: Locale) => void }) {
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -42,6 +49,15 @@ export function About({ onClose }: { onClose: () => void }) {
             <span className="mark">Undurable Words</span>
             <span className="tag">scripta volant</span>
           </h1>
+          {onLocaleChange && (
+            <div className="about-lang" role="group" aria-label={t('about.lang')}>
+              {LANGUAGES.map((l) => (
+                <button key={l.locale} type="button" lang={l.locale} aria-pressed={l.locale === locale} onClick={() => onLocaleChange(l.locale)}>
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          )}
           {PARAGRAPHS.map((key) => (
             <p key={key}>{t(key)}</p>
           ))}

@@ -18,7 +18,7 @@ import * as storage from './storage';
 import { archiveSession, flushArchive, type ArchiveResult } from './archive';
 import type { SessionFile } from './lib/sessionFile';
 import type { TelegramConfig } from './lib/telegram';
-import type { Draft } from './types';
+import type { Draft, Locale } from './types';
 
 const SEED_LIMIT = 14;
 
@@ -46,6 +46,8 @@ const saveDraft = (draft: Draft) => void (draft.text.trim() ? storage.saveDraft(
 
 export function App() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  /** Chosen on the about page; until then, the stored setting. */
+  const [chosenLocale, setChosenLocale] = useState<Locale | null>(null);
 
   useEffect(() => {
     storage
@@ -54,7 +56,7 @@ export function App() {
       .then(setLoaded);
   }, []);
 
-  const locale = loaded?.state.settings.locale ?? storage.DEFAULT_SETTINGS.locale;
+  const locale = chosenLocale ?? loaded?.state.settings.locale ?? storage.DEFAULT_SETTINGS.locale;
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -62,13 +64,13 @@ export function App() {
   return (
     <I18nProvider locale={locale}>
       <div className="app">
-        {loaded && <Flow initial={loaded} />}
+        {loaded && <Flow initial={loaded} onLocaleChange={setChosenLocale} />}
       </div>
     </I18nProvider>
   );
 }
 
-function Flow({ initial }: { initial: Loaded }) {
+function Flow({ initial, onLocaleChange }: { initial: Loaded; onLocaleChange: (locale: Locale) => void }) {
   const { t, locale } = useI18n();
   const [persisted, setPersisted] = useState(initial.state);
   const [draft, setDraft] = useState(initial.draft);
@@ -264,6 +266,10 @@ function Flow({ initial }: { initial: Loaded }) {
           onFinish={onWritten}
           onDraft={saveDraft}
           onArchive={onArchive}
+          onLocaleChange={(l) => {
+            onLocaleChange(l);
+            update((p) => ({ ...p, settings: { ...p.settings, locale: l } }));
+          }}
           gettoAvailable={telegram !== undefined}
           getto={telegram !== undefined && persisted.settings.getto === true}
           onGettoChange={(on) => update((p) => ({ ...p, settings: { ...p.settings, getto: on } }))}

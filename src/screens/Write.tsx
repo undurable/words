@@ -15,7 +15,7 @@ import { fadeMarkdown } from '../lib/markdown';
 import { buildSessionFile } from '../lib/sessionFile';
 import { isTimeUp, remainingMs, type TimerRun } from '../lib/timer';
 import { platform } from '../platform';
-import type { Draft } from '../types';
+import type { Draft, Locale } from '../types';
 
 export type WriteResult = { text: string; startedAt: number; finishedAt: number; getto?: boolean };
 
@@ -35,6 +35,8 @@ type Props = {
   gettoAvailable?: boolean;
   getto?: boolean;
   onGettoChange?: (on: boolean) => void;
+  /** The language switch on the about page. */
+  onLocaleChange?: (locale: Locale) => void;
 };
 
 const EXTENSION_SEC = 300;
@@ -48,7 +50,7 @@ const EDGE_PX = 140;
 
 const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 
-export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange }: Props) {
+export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const [run, setRun] = useState<TimerRun | null>(null);
@@ -404,7 +406,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
       )}
       <div className="foot controls">
         <div className="icons">
-          {!started && <About onClose={focusPage} />}
+          {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} />}
           {!started && (
             <DurationPicker
               value={duration}

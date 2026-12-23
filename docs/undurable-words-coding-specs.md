@@ -13,7 +13,7 @@ Principles. Each one must be testable.
 - **P1 Zero decisions before the first keystroke.** The app opens directly on the writing surface. No login, menu, project picker or onboarding after the first run.
 - **P2 Time starts with the first character**, not with a button.
 - **P3 Write forward.** The caret stays at the end: deleting works from there. No undo, paste, selection or cursor movement.
-- **P4 Nothing is precious.** Older words fade while writing. At the end only one chosen sentence survives in the app. Impermanence lowers the cost of starting. The user may take a copy of the session away, as a Markdown file or through the clipboard, while writing or on the `End` screen (section 4), but the app itself never keeps it.
+- **P4 Nothing is precious.** Older words fade while writing, on screen only: the whole text stays available to copy, export or send until the session is left. At the end only one chosen sentence survives in the app. Impermanence lowers the cost of starting. The user may take a copy of the session away, as a Markdown file or through the clipboard, while writing or on the `End` screen (section 4), but the app itself never keeps it.
 - **P5 The page holds only the user’s own words.** The first session starts on a blank sheet, with no example text. From then on, the ‘next line’ written at the end of the previous session is already on the page.
 - **P6 No guilt.** No streaks, no word targets, no leaderboards, no punitive decay.
 - **P7 The app never writes prose for the user.** v1 has no AI at all.
@@ -35,7 +35,7 @@ Flow: `Write` -> (`TimeUp`) -> `NextLine` -> `Seed` -> `End` -> `Write`.
 ### Write
 
 - The whole window is the sheet: no header, border, label, hint or duration choice. On load, focus the writing surface. First run: a blank sheet with a steady caret (it never blinks). Later: the scaffold line (the user’s own next line) in muted italic, with the caret right after it and no label.
-- Before the first keystroke the only controls are three icons, bottom left: a question mark (‘Che cos’è Undurable Words’), a stopwatch and a full-screen icon (‘Schermo intero’). The question mark opens an about page over the sheet, as a modal dialog: the wordmark UNDURABLE WORDS with scripta volant under it, four short paragraphs on what the app is for and how it works, and ‘Torna al foglio’ (Esc also closes it). Closing returns focus to the page. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
+- Before the first keystroke the only controls are three icons, bottom left: a question mark (‘Che cos’è Undurable Words’), a stopwatch and a full-screen icon (‘Schermo intero’). The question mark opens an about page over the sheet, as a modal dialog: the wordmark UNDURABLE WORDS with scripta volant under it, a language switch (‘Italiano’ · ‘English’, each named in itself; it changes the whole UI and is kept in `Settings.locale`), four short paragraphs on what the app is for and how it works (the `about.p1`–`about.p4` strings: focus and motivation through short, timed sessions with no distractions; forward only, with words that fade on screen but are never lost; ending when you choose, then copying, downloading or sending; the writing does not stay in the app, you choose where to entrust it), and ‘Torna al foglio’ (Esc also closes it). Closing returns focus to the page. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
 - The full-screen icon is shown where the Fullscreen API exists (not on iPhone). Browsers require a tap or click, so the app cannot open full screen by itself. Entering returns focus to the page. In full screen its label is ‘Esci da schermo intero’ and the icon points inward; Esc and the back gesture also work.
 - After the first keystroke every control is hidden, and so is the mouse pointer while typing. The controls appear when the mouse comes within 140 px of the bottom edge, on a tap anywhere, or on keyboard focus: the full-screen icon, ‘Copia’, ‘Esporta (.md)’, ‘Invia’ (only where the system share sheet exists) and ‘Ho finito’. They stay visible during `TimeUp`.
 - ‘Copia’, ‘Esporta (.md)’ and ‘Invia’ work at any time on the whole text so far, like those on `End`. The exported or sent file has no closing lines yet.
@@ -143,6 +143,7 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 | fullscreen.exit | Esci da schermo intero |
 | about.open | Che cos’è Undurable Words |
 | about.close | Torna al foglio |
+| about.lang | Lingua |
 | timeup.title | Tempo. Puoi fermarti qui. |
 | timeup.more | Ancora 5 minuti |
 | timeup.close | Chiudi |
@@ -223,7 +224,7 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 ## 11. Open decisions
 
 - Availability of words.undurable.com and the undurable/words repository, plus a trademark check on the name.
-- Default copy language at launch, Italian or English.
+- Default copy language at launch, Italian or English. (Since 2026-12-22 the user can switch on the about page; the default is still Italian.)
 - Whether to keep a local, private session log (no streaks) for a gentle rhythm view.
 
 Decided:
