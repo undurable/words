@@ -79,13 +79,27 @@ export type FadedRun = Run & { opacity: number };
 export type FadedLine = { block: Block; runs: FadedRun[] };
 
 /**
+ * Index of the word the caret is in or touches; the word after it when the
+ * caret follows a space; the last word when it is past them all.
+ */
+export function wordAt(text: string, offset: number): number {
+  const total = text.match(/\S+/g)?.length ?? 0;
+  const before = text.slice(0, offset);
+  const count = before.match(/\S+/g)?.length ?? 0;
+  const inWord = count > 0 && /\S$/.test(before);
+  return Math.max(0, Math.min(total - 1, inWord ? count - 1 : count));
+}
+
+/**
  * Markdown lines with the word fade of spec §4 applied: each piece of a
  * run gets the opacity of the word it belongs to, counted over the whole
- * text, so a word split by markers ("**pro**nto") fades as one.
+ * text, so a word split by markers ("**pro**nto") fades as one. Distance is
+ * counted from the word at `focus` (a text offset, the caret), which is the
+ * last word when the caret is at the end.
  */
-export function fadeMarkdown(text: string): FadedLine[] {
+export function fadeMarkdown(text: string, focus = text.length): FadedLine[] {
   const lines = parseMarkdown(text);
-  const total = text.match(/\S+/g)?.length ?? 0;
+  const center = wordAt(text, focus);
   let word = -1;
   let afterSpace = true;
   let current = 1;
@@ -100,7 +114,7 @@ export function fadeMarkdown(text: string): FadedLine[] {
         } else {
           if (afterSpace) {
             word++;
-            current = fadeOpacity(total - 1 - word);
+            current = fadeOpacity(Math.abs(center - word));
           }
           afterSpace = false;
         }

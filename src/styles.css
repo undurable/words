@@ -95,8 +95,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ln-quote { color: var(--mute); font-style: italic; }
 .caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; vertical-align: text-bottom; background: var(--ink); opacity: 0.35; }
 .sheet.focus .caret { opacity: 1; }
+.caret.hide { visibility: hidden; }
+.sel { background: color-mix(in srgb, var(--ink) 16%, transparent); }
 /* The real input is invisible; 16px avoids the iOS zoom on focus. */
-.input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; resize: none; border: 0; padding: 0; font-size: 16px; overflow: hidden; background: transparent; color: transparent; caret-color: transparent; }
+.input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; resize: none; border: 0; padding: 0; font-size: 16px; overflow: hidden; background: transparent; color: transparent; caret-color: transparent; cursor: text; touch-action: none; }
 .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 0.8rem; opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; }
 .toast.on { opacity: 1; }
 .foot { flex: none; min-height: 64px; padding: 10px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }

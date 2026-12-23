@@ -12,9 +12,9 @@ Principles. Each one must be testable.
 
 - **P1 Zero decisions before the first keystroke.** The app opens directly on the writing surface. No login, menu, project picker or onboarding after the first run.
 - **P2 Time starts with the first character**, not with a button.
-- **P3 Write forward.** The caret stays at the end: deleting works from there. No undo, paste, selection or cursor movement.
+- **P3 Write forward, or edit freely.** Ordinary sessions are a plain editor: paste, selection, caret movement, deleting anywhere and undo all work. ‘Di getto’ sessions (M5) go forward only: the caret stays at the end, nothing is pasted or deleted.
 - **P4 Nothing is precious.** Older words fade while writing, on screen only: the whole text stays available to copy, export or send until the session is left. At the end only one chosen sentence survives in the app. Impermanence lowers the cost of starting. The user may take a copy of the session away, as a Markdown file or through the clipboard, while writing or on the `End` screen (section 4), but the app itself never keeps it.
-- **P5 The page holds only the user’s own words.** The first session starts on a blank sheet, with no example text. From then on, the ‘next line’ written at the end of the previous session is already on the page.
+- **P5 The page holds only the user’s own words.** The first session starts on a blank sheet, with no example text. From then on, the ‘next line’ written at the end of the previous session is already on the page, as the start of the text: the user keeps it, corrects it or deletes it like any other words (fixed only in ‘Di getto’ sessions, section 5).
 - **P6 No guilt.** No streaks, no word targets, no leaderboards, no punitive decay.
 - **P7 The app never writes prose for the user.** v1 has no AI at all.
 
@@ -34,16 +34,16 @@ Flow: `Write` -> (`TimeUp`) -> `NextLine` -> `Seed` -> `End` -> `Write`.
 
 ### Write
 
-- The whole window is the sheet: no header, border, label, hint or duration choice. On load, focus the writing surface. First run: a blank sheet with a steady caret (it never blinks). Later: the scaffold line (the user’s own next line) in muted italic, with the caret right after it and no label.
+- The whole window is the sheet: no header, border, label, hint or duration choice. On load, focus the writing surface. First run: a blank sheet with a steady caret (it never blinks). Later: the user’s own next line is the start of the session text, followed by a space, with the caret after it and no label. It is ordinary text: it can be edited or deleted like the rest, and it is drawn, faded and styled like the rest. In ‘Di getto’ sessions it stays a fixed scaffold instead: drawn before the text in muted italic, outside the text, so it cannot be deleted (section 5).
 - Before the first keystroke the only controls are three icons, bottom left: a question mark (‘Che cos’è Undurable Words’), a stopwatch and a full-screen icon (‘Schermo intero’). The question mark opens an about page over the sheet, as a modal dialog: the wordmark UNDURABLE WORDS with scripta volant under it, a language switch (‘Italiano’ · ‘English’, each named in itself; it changes the whole UI and is kept in `Settings.locale`), four short paragraphs on what the app is for and how it works (the `about.p1`–`about.p4` strings: focus and motivation through short, timed sessions with no distractions; forward only, with words that fade on screen but are never lost; ending when you choose, then copying, downloading or sending; the writing does not stay in the app, you choose where to entrust it), and ‘Torna al foglio’ (Esc also closes it). Closing returns focus to the page. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
 - The full-screen icon is shown where the Fullscreen API exists (not on iPhone). Browsers require a tap or click, so the app cannot open full screen by itself. Entering returns focus to the page. In full screen its label is ‘Esci da schermo intero’ and the icon points inward; Esc and the back gesture also work.
 - After the first keystroke every control is hidden, and so is the mouse pointer while typing. The controls appear when the mouse comes within 140 px of the bottom edge, on a tap anywhere, or on keyboard focus: the full-screen icon, ‘Copia’, ‘Esporta (.md)’, ‘Invia’ (only where the system share sheet exists) and ‘Ho finito’. They stay visible during `TimeUp`.
 - ‘Copia’, ‘Esporta (.md)’ and ‘Invia’ work at any time on the whole text so far, like those on `End`. The exported or sent file has no closing lines yet.
 - The timer starts on the first `input` event. Progress line fixed at the top of the viewport, 2 px, accent color, shrinking linearly. No numeric countdown anywhere.
-- Fade: word opacity depends on its distance `d` from the last word. `d < 30` gives 1. Otherwise `max(0.14, 1 - (d - 30) / 70)`. The scroll container masks the top 56 px with a gradient and stays scrolled to the caret.
-- Pasting shows a toast for 1.8 s: ‘Qui si scrive, non si incolla.’
+- Fade: word opacity depends on its distance `d` from the last word (from the word at the caret, when it is elsewhere; section 5). `d < 30` gives 1. Otherwise `max(0.14, 1 - (d - 30) / 70)`. The scroll container masks the top 56 px with a gradient and stays scrolled to the caret.
+- Pasting works in ordinary sessions. In ‘Di getto’ sessions it shows a toast for 1.8 s: ‘Qui si scrive, non si incolla.’
 - ‘Ho finito’, bottom right, exists after the first keystroke (hidden while typing, as above) and goes to `NextLine`.
-- Live Markdown: the view styles `**bold**`, `*italic*` / `_italic_` (only closed pairs; underscores only at word edges), `#`–`###` headings, `-` / `*` / `+` and `1.` / `1)` list items, and `>` quotes. Markers stay visible in the `mute` color; headings are larger (1.5, 1.3, 1.12 em), quotes muted italic, bold weight 500. The text itself never changes and there is no toolbar: syntax is typed like everything else. A first line that is a heading, list item or quote starts on its own line after the scaffold. The fade still works per word over the whole text. The scaffold, the `Seed` list and the `End` cards show inline styles only.
+- Live Markdown: the view styles `**bold**`, `*italic*` / `_italic_` (only closed pairs; underscores only at word edges), `#`–`###` headings, `-` / `*` / `+` and `1.` / `1)` list items, and `>` quotes. Markers stay visible in the `mute` color; headings are larger (1.5, 1.3, 1.12 em), quotes muted italic, bold weight 500. The text itself never changes and there is no toolbar: syntax is typed like everything else. In ‘Di getto’ sessions, a first line that is a heading, list item or quote starts on its own line after the scaffold. The fade still works per word over the whole text. The ‘Di getto’ scaffold, the `Seed` list and the `End` cards show inline styles only.
 
 ### TimeUp
 
@@ -66,10 +66,10 @@ Shows ‘A domani.’, the next line (‘Domani riparti da qui’), the kept sen
 Below them, a download button ‘Scarica il testo (.md)’ saves the session as a Markdown file, with a note that the full text lives only on this page and disappears with ‘Fatto’. The download is optional, never prompted, and can be repeated while `End` is shown. After a download, the button and note switch to the `downloaded` strings (section 9). The file:
 
 - Name: `undurable-words-YYYY-MM-DD-HHmm.md`, local time of the session start, so two sessions on the same day do not collide.
-- UTF-8 Markdown (`text/markdown`), `\n` line endings, ending with a newline. Blocks separated by a blank line, in order: `# Undurable Words · YYYY-MM-DD`, the scaffold as a quote (`> …`, left out if the sheet was blank), the session text exactly as typed (so the user’s own Markdown carries over), `---`, `**Domani riparti da qui:** <nextLine>` and, if a seed was kept, `**La frase che resta:** <seed>`. Labels come from the i18n table.
+- UTF-8 Markdown (`text/markdown`), `\n` line endings, ending with a newline. Blocks separated by a blank line, in order: `# Undurable Words · YYYY-MM-DD`, the ‘Di getto’ scaffold as a quote (`> …`, left out when there is none: always in ordinary sessions, where the next line is part of the text), the session text exactly as typed (so the user’s own Markdown carries over), `---`, `**Domani riparti da qui:** <nextLine>` and, if a seed was kept, `**La frase che resta:** <seed>`. Labels come from the i18n table.
 - Generated on the device (a `Blob` and an object URL on the web), with no network request. Saving goes through the `platform` interface (section 13) so a native shell can use its own file or share sheet.
 
-Under the download, a quiet link ‘Copia il testo’ puts the session text alone on the clipboard (trimmed, without the scaffold, next line or seed). For 2 s it then reads ‘Copiato’, or ‘Non sono riuscito a copiare’ if the platform refuses. Copying also goes through the `platform` interface. The copied text keeps its Markdown markers.
+Under the download, a quiet link ‘Copia il testo’ puts the session text alone on the clipboard (trimmed, without the ‘Di getto’ scaffold, the new next line or the seed). For 2 s it then reads ‘Copiato’, or ‘Non sono riuscito a copiare’ if the platform refuses. Copying also goes through the `platform` interface. The copied text keeps its Markdown markers.
 
 Beside it, a quiet link ‘Invia il testo’ hands the same `.md` file to the system share sheet (Web Share), from which the user picks Telegram, mail, notes or any other app. It is shown only where the platform has a share sheet (most phones; most desktop browsers have none). The file goes as a file where the platform accepts files, else as text. The app itself makes no network request: the receiving app does the sending. For 2 s the link then reads ‘Inviato’, or ‘Non sono riuscito a inviare’ on failure; cancelling the sheet says nothing. Sharing goes through the `platform` interface.
 
@@ -77,14 +77,21 @@ A dev-only button ‘Simula domani’ returns to `Write` as if it were the next 
 
 **On leaving `End`, the full session text is deleted.** Only `nextLine` and the kept `Seed` are persisted. The download, the copy and the share do not change this: the app keeps no record of them.
 
-## 5. Writing forward
+## 5. Editing and writing forward
 
-Input:
+Ordinary sessions:
 
-- The caret always stays at the end of the text: force it there on focus, click and select. Typing and deleting (Backspace, delete-word, mobile keyboards, autocorrect) both work, from the end only.
-- Block cut, paste, drop, undo, redo, select-all, arrow keys, Home, End, PageUp, PageDown. Paste shows ‘Qui si scrive, non si incolla.’
-- A page emptied by deleting leaves no draft.
-- Exception, ‘Di getto’ sessions (M5): nothing can be deleted, not even at the end. `beforeinput` deletions are cancelled, and the append-only guard (`lib/guard.ts`) puts back whatever a mobile keyboard changes anyway; only the word being composed may change. Each refusal shows ‘Di getto: si va solo avanti.’ for 1.8 s.
+- The textarea behaves as a plain editor: typing, deleting, cut, paste, drop, undo, redo, select-all and caret movement all work anywhere in the text.
+- The text is drawn in a separate view with its own layout (fade, live Markdown), so the view draws the caret at the textarea's caret and marks the selection. A click or tap places the caret at the point under it in the view; a mouse drag selects, a double click selects a word. Up, Down, Home and End follow the view's lines. The wheel and a finger drag scroll the view. Native touch selection handles are not mapped to the view.
+- The fade counts each word's distance from the word at the caret (section 4), which is the last word while writing at the end.
+- The previous next line opens the text (section 4) and is edited like the rest. Editing it is an `input` event, so it starts the timer.
+- A page emptied by deleting, or still holding only the next line as it was opened, leaves no draft.
+
+‘Di getto’ sessions (M5) go forward only:
+
+- The next line is a fixed scaffold before the text (section 4), not part of it: it cannot be edited or deleted.
+- The caret always stays at the end of the text: force it there on focus, click and select. Block cut, paste, drop, undo, redo, select-all, arrow keys, Home, End, PageUp, PageDown. Paste shows ‘Qui si scrive, non si incolla.’
+- Nothing can be deleted, not even at the end. `beforeinput` deletions are cancelled, and the append-only guard (`lib/guard.ts`) puts back whatever a mobile keyboard changes anyway; only the word being composed may change. Each refusal shows ‘Di getto: si va solo avanti.’ for 1.8 s.
 
 ## 6. Timer and persistence
 
@@ -98,7 +105,7 @@ Input:
 
 ```ts
 type Settings = { locale: 'it' | 'en'; defaultDurationSec: number; reminderTime?: string; seedDecay?: boolean; telegram?: { token: string; chatId: string }; getto?: boolean }; // defaultDurationSec: 0 = no limit; reminderTime 'HH:mm'; seedDecay: M3 opt-in; telegram, getto: M5 opt-in
-type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; scaffold: string; updatedAt: number; getto?: boolean }; // updatedAt: last autosave, ends the session clock on recovery; getto: sent to the archive when recovered
+type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; scaffold: string; updatedAt: number; getto?: boolean }; // scaffold: '' in ordinary sessions, where the next line is part of text (older drafts may still hold one); updatedAt: last autosave, ends the session clock on recovery; getto: sent to the archive when recovered
 type Seed = { id: string; text: string; createdAt: number; renewedAt: number; sourceSessionId: string }; // renewedAt: last visit, decay counts from here (createdAt for older seeds)
 type AppState = { nextLine: string | null; seeds: Seed[]; settings: Settings };
 type OutboxItem = { id: string; file: { name: string; content: string; type: string }; createdAt: number; attempts: number }; // M5, key 'outbox'
@@ -123,7 +130,7 @@ One quiet column, max width 700 px, side gutter 16 px. The writing sheet fills t
 
 Follow `prefers-color-scheme`, with a manual override through `data-theme`.
 
-Typography: **Jost** everywhere (Google Fonts, self-host in the build). Writing text weight 300, size `clamp(1.3rem, 1.05rem + 1.4vw, 1.8rem)`, line-height 1.6. Headings weight 300, `clamp(1.9rem, 1.4rem + 2vw, 2.5rem)`. UI weight 400. Header: wordmark UNDURABLE WORDS (uppercase, 0.78 rem, letter-spacing 0.2 em) on the left, subtitle scripta volant (italic, weight 300, letter-spacing 0.06 em) on the right. No date in the header. `Write` has no header. Scaffold line: italic, `mute` color.
+Typography: **Jost** everywhere (Google Fonts, self-host in the build). Writing text weight 300, size `clamp(1.3rem, 1.05rem + 1.4vw, 1.8rem)`, line-height 1.6. Headings weight 300, `clamp(1.9rem, 1.4rem + 2vw, 2.5rem)`. UI weight 400. Header: wordmark UNDURABLE WORDS (uppercase, 0.78 rem, letter-spacing 0.2 em) on the left, subtitle scripta volant (italic, weight 300, letter-spacing 0.06 em) on the right. No date in the header. `Write` has no header. ‘Di getto’ scaffold line: italic, `mute` color.
 
 Motion: only the progress line, the fading controls and the dissolve. With `prefers-reduced-motion`, disable transitions and make the dissolve instant.
 
@@ -210,7 +217,7 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 - **M3** Undurable decay of kept seeds, opt-in: a seed that is not revisited shrinks over days (sentence, then clause, then keywords). Rewriting or re-reading it renews it. Never punitive. Decided 2026-12-20:
   - A ‘Semi’ page lists the kept seeds, newest first, with their date. It opens from a quiet ‘Semi’ link on `End` (beside ‘Fatto’; going back returns to `End` with the session intact). `Write` has no link to it, to keep the sheet blank. The app still opens on the writing surface (P1).
   - Decay is off until the user ticks ‘Lascia sfumare i semi che non rileggi’ on that page. With it on, a seed unvisited for 7 days shows its first clause (up to the first `,` `;` `:` or dash, else the first half of the words, followed by `…`; seeds of three words or fewer stay whole); after 21 days its three longest words in original order, joined by ` · `. It stops there and is never deleted. Decayed seeds are shown muted and italic, without Markdown.
-  - The full text is always kept. Tapping a seed shows it whole and renews it (re-reading). ‘Riparti da qui’ under an open seed makes it the scaffold of the next session and renews it (rewriting).
+  - The full text is always kept. Tapping a seed shows it whole and renews it (re-reading). ‘Riparti da qui’ under an open seed makes it the next line, so it opens the next session’s text, and renews it (rewriting).
   - No counters, no warnings, no ‘you lost’ messages (P6).
 - **M4** JSON export and import of seeds. Sync stays out of scope. On the ‘Semi’ page:
   - ‘Esporta i semi (.json)’ saves `undurable-words-semi-YYYY-MM-DD.json`: `{ "format": "undurable-words/seeds", "version": 1, "exportedAt": ISO, "seeds": Seed[] }`. Only seeds: no session text, settings or flags.
@@ -219,7 +226,7 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
   - ‘Invia’ (`Write`) and ‘Invia il testo’ (`End`) hand the `.md` to the system share sheet where one exists (section 4). No network request from the app.
   - Telegram archive, opt-in, on the ‘Semi’ page: ‘Archivio su Telegram’, two lines of help (create a bot with @BotFather, add it to the chat or channel as an admin), ‘Token del bot’, ‘Chat o canale’ and \[Collega\]. Linking sends a test message (‘Undurable Words è collegato. Qui arriveranno i tuoi testi.’) and keeps the link only if Telegram accepts it; otherwise it says why (bad format, refused, offline). Once linked: ‘Collegato a <chat>.’ and ‘Scollega’, plus ‘N testi aspettano di partire.’ while the outbox is not empty. No invitation anywhere: the section is only there (P1, P6).
   - With a link, ‘Invia a Telegram’ appears beside ‘Invia’ in `Write` and on `End`. It sends the session `.md` as a document (`sendDocument`, caption: its heading), through the outbox (section 7): ‘Inviato a Telegram’, ‘Partirà appena torni online’ or ‘Telegram rifiuta: ricollega il bot nei Semi’, for 2.5 s. Requests are FormData with no custom header (CORS simple requests: the Bot API answers preflights with 501). Errors: network, 429 and 5xx are retried; other 4xx mean the link must be fixed.
-  - ‘Di getto’: with a link, a paper-plane icon joins the stopwatch before the first keystroke (label ‘Di getto: niente cancellazioni, e allo scadere il testo parte da solo per Telegram’, pressed when on, accent color). The choice is remembered in `Settings.getto`. In a ‘Di getto’ session: the first keystroke also enters full screen where supported; nothing can be deleted (section 5); ‘Senza limite’ is not offered, and a stored ‘no limit’ becomes 10 min; copy, export and send are hidden while writing (only full screen and ‘Ho finito’ remain); there is no `TimeUp`. At time-up, or on ‘Ho finito’, the text as written (no closing lines) goes to the outbox and is sent, and the flow continues to `NextLine`. `End` then reads ‘Il testo è partito per Telegram.’, ‘Il testo partirà per Telegram appena torni online.’ or the refusal line. A recovered ‘Di getto’ draft is sent the same way when closed.
+  - ‘Di getto’: with a link, a paper-plane icon joins the stopwatch before the first keystroke (label ‘Di getto: niente cancellazioni né incolla, e allo scadere il testo parte da solo per Telegram’, pressed when on, accent color). The choice is remembered in `Settings.getto`. In a ‘Di getto’ session: the first keystroke also enters full screen where supported; the caret stays at the end and nothing can be pasted or deleted (section 5); ‘Senza limite’ is not offered, and a stored ‘no limit’ becomes 10 min; copy, export and send are hidden while writing (only full screen and ‘Ho finito’ remain); there is no `TimeUp`. At time-up, or on ‘Ho finito’, the text as written (no closing lines) goes to the outbox and is sent, and the flow continues to `NextLine`. `End` then reads ‘Il testo è partito per Telegram.’, ‘Il testo partirà per Telegram appena torni online.’ or the refusal line. A recovered ‘Di getto’ draft is sent the same way when closed.
 
 ## 11. Open decisions
 
@@ -236,6 +243,8 @@ Decided:
 - 2026-12-20: the `End` screen can also copy the session text (text only) to the clipboard (section 4).
 - 2026-12-20 (M3, M4): seeds are browsable on a ‘Semi’ page (section 10), where decay is opted into and seeds are exported and imported. Decay at 7 and 21 days; re-reading or restarting from a seed renews it.
 - 2026-12-20 (M2): the daily reminder is a recurring calendar event (`.ics`), not a push server or a Capacitor shell. It is offered on the first completed session’s `End`; the install invitation moves to the second one, so each `End` shows at most one invitation.
+- 2026-12-23: in ordinary sessions the previous next line is the start of the session text, editable and deletable, instead of a read-only scaffold above it: the user felt stuck with a line they could not remove. ‘Di getto’ keeps the fixed scaffold.
+- 2026-12-23: ordinary sessions edit freely (paste, selection, caret movement, deleting anywhere, undo), at the user's request; forward-only writing and the paste refusal stay for ‘Di getto’ sessions only (section 5).
 - 2026-12-22: the session length is back, as a stopwatch icon beside ‘Schermo intero’ before the first keystroke: 5, 10, 20 min or no limit, remembered.
 - 2026-12-21: deleting is allowed (from the end), replacing the append-only guard, which the user found too extreme. An offline spelling helper (Hunspell, Italian dictionary) was tried and removed the same day: too heavy (2 MB) and not minimal. Added: copy and export while writing, and controls at the bottom edge. The caret does not blink.
 - 2026-12-21: the writing screen is a blank sheet (section 4, Write). Removed: the example line, label, hint, duration chips, micro-prompts, the ‘Semi’ link and the header on `Write`. Added: full screen, and controls hidden while typing. Provisional: the user asked for it ‘for now’.
@@ -250,7 +259,7 @@ Decided:
 
 1. First run is a blank, focused sheet whose only controls are the about, stopwatch and full-screen icons; full screen toggles and typing works right after it.
 2. Typing starts the timer and hides every control; the bottom edge or a tap brings them back.
-3. Backspace deletes from the end; arrows and paste do nothing. Copy and export work while writing.
+3. Ordinary sessions edit freely: Home and End move the caret, a click places it where the text is drawn, Shift+Home draws a selection that typing replaces, paste inserts, undo reverts. Copy and export work while writing. The previous next line opens the text, followed by a space; Backspace deletes it, and a page left as it was opened stores no draft.
 4. Time-up, then ‘Ancora 5 minuti’.
 5. NextLine fallback uses the last sentence.
 6. After Seed and End, storage holds only `nextLine` and the kept seed.
@@ -260,11 +269,11 @@ Decided:
 10. Reduced motion makes the dissolve instant.
 11. Typed Markdown is styled live (heading, bold, italic, list, quote) while the textarea value is unchanged.
 12. The first `End` offers the reminder; the `.ics` has the chosen time and a daily rule; it is not offered again.
-13. ‘Semi’ opens from `End`; going back returns to `End`; ‘Riparti da qui’ makes the seed the scaffold.
+13. ‘Semi’ opens from `End`; going back returns to `End`; ‘Riparti da qui’ makes the seed the start of the next session’s text.
 14. With decay on, a seed unvisited for 30 days shows keywords, reading renews it, 8 more days show its first clause; with decay off nothing changes.
 15. Seeds export to JSON (no session text) and import in a fresh browser; importing again adds nothing; an invalid file is rejected.
 16. M5: linking a (mocked) Telegram bot sends a test message; ‘Invia a Telegram’ sends the `.md` as a document; offline, the session waits in the outbox and goes on `online`; a refused token is not linked.
-17. M5: ‘Di getto’ is absent without a link; with one, Backspace and delete-word change nothing, copy is hidden, there is no `TimeUp`, and the text is sent at time-up.
+17. M5: ‘Di getto’ is absent without a link; with one, Backspace and delete-word change nothing, paste is refused with its toast, copy is hidden, there is no `TimeUp`, and the text is sent at time-up.
 
 ## 13. Distribution and install
 

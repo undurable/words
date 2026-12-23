@@ -191,24 +191,47 @@ test('full screen toggles and leaves the caret on the page', async ({ page }) =>
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
 });
 
-test('3. backspace deletes from the end; arrows and paste do nothing', async ({ page }) => {
+test('3. ordinary sessions edit freely: caret, click, selection, paste, undo', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await write(page, 'Ciao mondo');
   await page.keyboard.press('Home');
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('Oh, ');
+  await expect(page$(page)).toHaveValue('Oh, Ciao mondo');
+  await page.keyboard.press('End');
   await page.keyboard.press('Backspace');
-  await expect(page$(page)).toHaveValue('Ciao mond');
+  await expect(page$(page)).toHaveValue('Oh, Ciao mond');
   await page.keyboard.press('Control+Backspace');
-  await expect(page$(page)).toHaveValue('Ciao ');
+  await expect(page$(page)).toHaveValue('Oh, Ciao ');
   await page.keyboard.type('mondo');
 
-  await page.evaluate(() => {
-    const dt = new DataTransfer();
-    dt.setData('text/plain', 'INCOLLATO');
-    document.querySelector('textarea')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  // A click in the view puts the caret where the text is drawn.
+  const at = await page.evaluate(() => {
+    const t = document.querySelector('.view span')!;
+    const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    const node = walker.nextNode()!;
+    const r = document.createRange();
+    r.setStart(node, 4);
+    r.setEnd(node, 5);
+    const b = r.getBoundingClientRect();
+    return { x: b.left + 1, y: b.top + b.height / 2 };
   });
-  await expect(page.locator('.toast.on')).toHaveText('Qui si scrive, non si incolla.');
-  await expect(page$(page)).toHaveValue('Ciao mondo');
+  await page.mouse.click(at.x, at.y);
+  await page.keyboard.type('bel ');
+  await expect(page$(page)).toHaveValue('Oh, bel Ciao mondo');
+
+  // Selection is drawn, and typing replaces it.
+  await page.keyboard.press('Shift+Home');
+  await expect(page.locator('.view .sel')).toHaveText('Oh, bel ');
+  await page.keyboard.type('Sì, ');
+  await expect(page$(page)).toHaveValue('Sì, Ciao mondo');
+
+  await page.keyboard.press('Control+End');
+  await page.evaluate(() => navigator.clipboard.writeText(' incollato'));
+  await page.keyboard.press('Control+V');
+  await expect(page$(page)).toHaveValue('Sì, Ciao mondo incollato');
+  await page.keyboard.press('Control+Z');
+  await expect(page$(page)).toHaveValue('Sì, Ciao mondo');
 });
 
 test('4. time-up, then 5 more minutes', async ({ page }) => {
@@ -574,6 +597,13 @@ test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-
   await page.keyboard.press('Control+Backspace');
   await expect(page$(page)).toHaveValue('Avanti');
   await expect(page.getByText('Di getto: si va solo avanti.')).toBeVisible();
+  await page.keyboard.press('Home');
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'INCOLLATO');
+    document.querySelector('textarea')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.toast.on')).toHaveText('Qui si scrive, non si incolla.');
   await page.keyboard.type(' sempre.');
   await toEdge(page);
   await expect(page.getByRole('button', { name: 'Copia' })).toHaveCount(0);

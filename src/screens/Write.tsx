@@ -10,7 +10,7 @@ import { DurationPicker } from '../components/DurationPicker';
 import { GettoToggle } from '../components/GettoToggle';
 import { guardReducer, initialGuard } from '../lib/guard';
 import { About } from '../components/About';
-import { Lines, MdInline } from '../components/Markdown';
+import { Lines, MdInline, type Cursor } from '../components/Markdown';
 import { fadeMarkdown } from '../lib/markdown';
 import { buildSessionFile } from '../lib/sessionFile';
 import { isTimeUp, remainingMs, type TimerRun } from '../lib/timer';
@@ -50,6 +50,9 @@ const EDGE_PX = 140;
 
 const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 
+const clampCursor = (c: Cursor, n: number): Cursor =>
+  c.start <= n && c.end <= n && c.focus <= n ? c : { start: Math.min(c.start, n), end: Math.min(c.end, n), focus: Math.min(c.focus, n) };
+
 export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState('');
@@ -62,10 +65,16 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const [fullscreen, setFullscreen] = useState(() => platform.fullscreen.active());
   const [toast, setToast] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  /** Caret and selection in the text (ordinary sessions; "Di getto" stays at the end). */
+  const [cursor, setCursor] = useState<Cursor>({ start: 0, end: 0, focus: 0 });
 
   const root = useRef<HTMLElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const view = useRef<HTMLDivElement>(null);
+  /** The session text inside the view, without the scaffold. */
+  const txt = useRef<HTMLSpanElement>(null);
+  /** The x the caret keeps across Up and Down presses. */
+  const goalX = useRef<number | null>(null);
   /** The text as of the last input, for autosave and closing. */
   const latest = useRef('');
   const firstAt = useRef<number | null>(null);
@@ -124,8 +133,11 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
-  // Writing goes forward (spec §5): the caret stays at the end, so typing and
-  // deleting both happen there. Pasting is refused.
+  // Spec §5. Ordinary sessions edit freely: paste, select, move the caret,
+  // undo. The text is drawn in a separate view with its own layout, so
+  // clicks and vertical moves are mapped through that view.
+  // "Di getto" goes forward only: the caret stays at the end, nothing is
+  // pasted or deleted.
   useEffect(() => {
     const el = ta.current;
     if (!el) return;
@@ -136,12 +148,24 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
       toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
     };
 
+    const syncCursor = () => {
+      if (live.current.getto) return;
+      const { selectionStart: start, selectionEnd: end, selectionDirection: dir } = el;
+      setCursor((c) =>
+        c.start === start && c.end === end && c.focus === (dir === 'backward' ? start : end)
+          ? c
+          : { start, end, focus: dir === 'backward' ? start : end },
+      );
+    };
+
     const refusePaste = (e: Event) => {
+      if (!live.current.getto) return;
       e.preventDefault();
       say('toast.noPaste');
     };
 
     const toEnd = () => {
+      if (!live.current.getto) return;
       const n = el.value.length;
       window.setTimeout(() => {
         if (el.selectionStart !== n || el.selectionEnd !== n) el.setSelectionRange(n, n);
@@ -163,7 +187,9 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     const onInput = () => {
       setNear(false);
       setTyping(true);
+      goalX.current = null;
       commitRef.current(live.current.getto ? guarded({ type: 'input', value: el.value }) : el.value);
+      syncCursor();
     };
 
     const onCompositionStart = () => {
@@ -174,25 +200,168 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     };
 
     const onBeforeInput = (e: InputEvent) => {
+      if (!live.current.getto) return;
       if (e.inputType.startsWith('history')) e.preventDefault();
-      else if (live.current.getto && e.inputType.startsWith('delete') && e.cancelable) {
+      else if (e.inputType.startsWith('delete') && e.cancelable) {
         e.preventDefault();
         say('toast.getto');
+      } else if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') refusePaste(e);
+    };
+
+    /** The text offset under a point of the view, or null outside it. */
+    const offsetAt = (x: number, y: number): number | null => {
+      const box = txt.current;
+      if (!box) return null;
+      el.style.pointerEvents = 'none';
+      let node: Node | null = null;
+      let off = 0;
+      const d = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+      if (typeof d.caretPositionFromPoint === 'function') {
+        const p = d.caretPositionFromPoint(x, y);
+        if (p) [node, off] = [p.offsetNode, p.offset];
+      } else if (typeof d.caretRangeFromPoint === 'function') {
+        const r = d.caretRangeFromPoint(x, y);
+        if (r) [node, off] = [r.startContainer, r.startOffset];
       }
-      else if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') refusePaste(e);
+      el.style.pointerEvents = '';
+      if (!node) return null;
+      const len = el.value.length;
+      if (box.contains(node)) {
+        const r = document.createRange();
+        r.setStart(box, 0);
+        r.setEnd(node, off);
+        return Math.min(len, r.toString().length);
+      }
+      if (node.contains(box)) {
+        const i = [...node.childNodes].findIndex((k) => k.contains(box));
+        return off <= i ? 0 : len;
+      }
+      // The scaffold comes before the text.
+      return box.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING ? 0 : len;
+    };
+
+    const select = (anchor: number, focus: number) => {
+      el.setSelectionRange(Math.min(anchor, focus), Math.max(anchor, focus), focus < anchor ? 'backward' : 'forward');
+      syncCursor();
+    };
+    const anchorOf = () => (el.selectionDirection === 'backward' ? el.selectionEnd : el.selectionStart);
+    const focusOf = () => (el.selectionDirection === 'backward' ? el.selectionStart : el.selectionEnd);
+
+    /** Up, Down, Home and End follow the view's lines, not the hidden textarea's. */
+    const moveByLine = (e: KeyboardEvent): boolean => {
+      const caretEl = view.current?.querySelector<HTMLElement>('.caret');
+      const v = view.current;
+      if (!caretEl || !v) return false;
+      let rect = caretEl.getBoundingClientRect();
+      const vr = v.getBoundingClientRect();
+      const len = el.value.length;
+      const extend = (target: number) => (e.shiftKey ? select(anchorOf(), target) : select(target, target));
+      if (e.key === 'Home' || e.key === 'End') {
+        goalX.current = null;
+        const y = rect.top + rect.height / 2;
+        const o = offsetAt(e.key === 'Home' ? vr.left + 2 : vr.right - 2, y);
+        extend(o ?? (e.key === 'Home' ? 0 : len));
+        return true;
+      }
+      const up = e.key === 'ArrowUp';
+      const step = rect.height * 0.9;
+      let y = up ? rect.top - step : rect.bottom + step;
+      // Bring the target line into the view before reading it.
+      if (y < vr.top + 8 || y > vr.bottom - 8) {
+        v.scrollTop += up ? -rect.height * 1.5 : rect.height * 1.5;
+        rect = caretEl.getBoundingClientRect();
+        y = up ? rect.top - step : rect.bottom + step;
+      }
+      goalX.current ??= rect.left;
+      const current = focusOf();
+      const o = offsetAt(goalX.current, y);
+      extend(o === null || o === current ? (up ? 0 : len) : o);
+      return true;
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key;
-      if ((e.ctrlKey || e.metaKey) && /^[zyxva]$/i.test(k)) {
-        if (/v/i.test(k)) refusePaste(e);
-        else e.preventDefault();
-      } else if (NAV_KEYS.test(k)) {
-        e.preventDefault();
+      if (live.current.getto) {
+        if ((e.ctrlKey || e.metaKey) && /^[zyxva]$/i.test(k)) {
+          if (/v/i.test(k)) refusePaste(e);
+          else e.preventDefault();
+        } else if (NAV_KEYS.test(k)) {
+          e.preventDefault();
+        }
+        return;
       }
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (plain && (k === 'ArrowUp' || k === 'ArrowDown' || k === 'Home' || k === 'End')) {
+        if (moveByLine(e)) e.preventDefault();
+        return;
+      }
+      goalX.current = null;
     };
 
-    const block = (e: Event) => e.preventDefault();
+    // The mouse places the caret and selects in the view; a finger taps to
+    // place it and drags to scroll.
+    let pointer = '';
+    let drag: number | null = null;
+    let touchY: number | null = null;
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      pointer = e.pointerType;
+      if (e.pointerType !== 'mouse') touchY = e.clientY;
+    };
+    const onPointerMove = (e: globalThis.PointerEvent) => {
+      if (touchY === null || !view.current) return;
+      view.current.scrollTop += touchY - e.clientY;
+      touchY = e.clientY;
+    };
+    const onPointerUp = () => {
+      touchY = null;
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (live.current.getto || pointer !== 'mouse' || e.button !== 0) return;
+      e.preventDefault();
+      el.focus({ preventScroll: true });
+      goalX.current = null;
+      const o = offsetAt(e.clientX, e.clientY);
+      if (o === null) return;
+      if (e.detail === 2) {
+        // A double click selects the word.
+        const v = el.value;
+        let a = o;
+        let b = o;
+        while (a > 0 && /[\p{L}\p{N}_'’]/u.test(v[a - 1]!)) a--;
+        while (b < v.length && /[\p{L}\p{N}_'’]/u.test(v[b]!)) b++;
+        select(a, b);
+        return;
+      }
+      if (e.shiftKey) select(anchorOf(), o);
+      else select(o, o);
+      drag = anchorOf();
+    };
+    const onMouseMove = (e: MouseEvent) => {
+      if (drag === null) return;
+      const o = offsetAt(e.clientX, e.clientY);
+      if (o !== null) select(drag, o);
+    };
+    const onMouseUp = () => {
+      drag = null;
+    };
+    const onClick = (e: MouseEvent) => {
+      if (live.current.getto) return toEnd();
+      if (pointer === 'mouse') return;
+      goalX.current = null;
+      const o = offsetAt(e.clientX, e.clientY);
+      if (o !== null) select(o, o);
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (view.current) view.current.scrollTop += e.deltaY;
+    };
+
+    const onSelectionChange = () => {
+      if (document.activeElement === el) syncCursor();
+    };
+
+    const block = (e: Event) => {
+      if (live.current.getto) e.preventDefault();
+    };
     const onFocus = () => {
       setFocused(true);
       toEnd();
@@ -205,19 +374,34 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
       ['compositionstart', onCompositionStart],
       ['compositionend', onCompositionEnd],
       ['keydown', onKeyDown as EventListener],
+      ['keyup', syncCursor],
       ['paste', refusePaste],
       ['cut', block],
       ['drop', refusePaste],
-      ['select', toEnd],
-      ['click', toEnd],
+      ['select', () => (live.current.getto ? toEnd() : syncCursor())],
+      ['pointerdown', onPointerDown as EventListener],
+      ['pointermove', onPointerMove as EventListener],
+      ['pointerup', onPointerUp],
+      ['pointercancel', onPointerUp],
+      ['mousedown', onMouseDown as EventListener],
+      ['click', onClick as EventListener],
       ['mouseup', toEnd],
+      ['wheel', onWheel as EventListener],
       ['focus', onFocus],
       ['blur', onBlur],
     ];
     listeners.forEach(([type, fn]) => el.addEventListener(type, fn));
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('selectionchange', onSelectionChange);
     // The page was focused on mount, before the focus listener existed.
     if (document.activeElement === el) setFocused(true);
-    return () => listeners.forEach(([type, fn]) => el.removeEventListener(type, fn));
+    return () => {
+      listeners.forEach(([type, fn]) => el.removeEventListener(type, fn));
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
   }, []);
 
   // Time-up from the clock, re-checked on resume (spec §6).
@@ -301,11 +485,23 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     };
   }, [started, timeUp]);
 
-  // Keep the view scrolled to the caret.
+  // Keep the caret in sight: at the end, the view stays scrolled to the bottom.
+  const atEnd = getto || cursor.focus >= text.length;
   useLayoutEffect(() => {
     const el = view.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [text, scaffold, timeUp]);
+    if (!el) return;
+    if (atEnd) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    const caretEl = el.querySelector<HTMLElement>('.caret');
+    if (!caretEl) return;
+    const c = caretEl.getBoundingClientRect();
+    const v = el.getBoundingClientRect();
+    const margin = 64;
+    if (c.top < v.top + margin) el.scrollTop -= v.top + margin - c.top;
+    else if (c.bottom > v.bottom - margin) el.scrollTop += c.bottom - (v.bottom - margin);
+  }, [text, scaffold, timeUp, cursor, atEnd]);
 
   const finish = () => {
     if (firstAt.current === null) return;
@@ -353,7 +549,8 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
 
   const hidden = started && !near && !timeUp;
   const empty = text.trim() === '';
-  const lines = fadeMarkdown(text);
+  const shown: Cursor = getto ? { start: text.length, end: text.length, focus: text.length } : clampCursor(cursor, text.length);
+  const lines = fadeMarkdown(text, shown.focus);
   // A heading, list or quote starts on its own line, not after the scaffold.
   const gap = !scaffold ? '' : lines[0] && lines[0].block !== 'p' ? '\n' : ' ';
 
@@ -376,7 +573,9 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
             </span>
           )}
           {gap}
-          <Lines lines={lines} after={<i className="caret" />} />
+          <span ref={txt}>
+            <Lines lines={lines} cursor={shown} caret={<i className={shown.start === shown.end ? 'caret' : 'caret hide'} />} />
+          </span>
         </div>
         <textarea
           ref={ta}

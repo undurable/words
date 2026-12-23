@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fadeMarkdown, parseInline, parseLine, parseMarkdown, type Run } from './markdown';
+import { fadeMarkdown, wordAt, parseInline, parseLine, parseMarkdown, type Run } from './markdown';
 
 const plain = (text: string): Run => ({ text, bold: false, italic: false, mark: false });
 const show = (runs: Run[]) =>
@@ -86,5 +86,25 @@ describe('fadeMarkdown', () => {
     const lines = fadeMarkdown('uno\ndue');
     expect(lines).toHaveLength(2);
     expect(lines[1]!.runs[0]!.text).toBe('due');
+  });
+});
+
+describe('wordAt', () => {
+  it('finds the word at the caret', () => {
+    expect(wordAt('uno due tre', 11)).toBe(2);
+    expect(wordAt('uno due tre ', 12)).toBe(2);
+    expect(wordAt('uno due tre', 5)).toBe(1);
+    expect(wordAt('uno due tre', 4)).toBe(1);
+    expect(wordAt('uno due tre', 3)).toBe(0);
+    expect(wordAt('uno due tre', 0)).toBe(0);
+    expect(wordAt('', 0)).toBe(0);
+  });
+
+  it('fades from the caret when it is not at the end', () => {
+    const words = Array.from({ length: 100 }, (_, i) => `w${i}`);
+    const text = words.join(' ');
+    const atStart = fadeMarkdown(text, 0)[0]!.runs;
+    expect(atStart[0]!.opacity).toBe(1);
+    expect(atStart[atStart.length - 1]!.opacity).toBe(0.14);
   });
 });
