@@ -7,9 +7,6 @@ import '@fontsource/jost/latin-300-italic.css';
 import '@fontsource/jost/latin-400-italic.css';
 import './styles.css';
 import { App } from './App';
-import { captureInstallPrompt } from './pwa/install';
-
-captureInstallPrompt();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

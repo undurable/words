@@ -11,7 +11,7 @@ type Props = {
   onUnlink: () => void;
 };
 
-/** Linking a Telegram bot as the archive (M5), on the Semi page. */
+/** Linking a Telegram bot as the archive (M5), on the about page. */
 export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
   const { t } = useI18n();
   const [token, setToken] = useState('');

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { ArchiveSettings } from './ArchiveSettings';
 import { useI18n } from '../i18n/context';
 import type { Locale } from '../types';
 
@@ -13,8 +14,17 @@ const LANGUAGES: { locale: Locale; name: string }[] = [
 /**
  * A quiet "?" that opens a page about the project, over the sheet. It is a
  * modal dialog: the session underneath is untouched, and Esc closes it.
+ * Linking the Telegram archive (M5) lives here too.
  */
-export function About({ onClose, onLocaleChange }: { onClose: () => void; onLocaleChange?: (locale: Locale) => void }) {
+export function About({
+  onClose,
+  onLocaleChange,
+  archive,
+}: {
+  onClose: () => void;
+  onLocaleChange?: (locale: Locale) => void;
+  archive?: ComponentProps<typeof ArchiveSettings>;
+}) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -62,6 +72,7 @@ export function About({ onClose, onLocaleChange }: { onClose: () => void; onLoca
             <p key={key}>{t(key)}</p>
           ))}
           <p className="about-motto">{t('about.motto')}</p>
+          {archive && <ArchiveSettings {...archive} />}
           <div>
             <button className="btn" type="button" onClick={() => setOpen(false)}>
               {t('about.close')}

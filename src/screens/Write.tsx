@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent } from 'react';
 import { ProgressBar } from '../components/ProgressBar';
 import { useI18n } from '../i18n/context';
 import { CopyButton } from '../components/CopyButton';
@@ -10,7 +10,8 @@ import { DurationPicker } from '../components/DurationPicker';
 import { GettoToggle } from '../components/GettoToggle';
 import { guardReducer, initialGuard } from '../lib/guard';
 import { About } from '../components/About';
-import { Lines, MdInline, type Cursor } from '../components/Markdown';
+import { ArchiveSettings } from '../components/ArchiveSettings';
+import { Lines, type Cursor } from '../components/Markdown';
 import { fadeMarkdown } from '../lib/markdown';
 import { buildSessionFile } from '../lib/sessionFile';
 import { isTimeUp, remainingMs, type TimerRun } from '../lib/timer';
@@ -19,17 +20,8 @@ import type { Draft, Locale } from '../types';
 
 export type WriteResult = { text: string; startedAt: number; finishedAt: number; getto?: boolean };
 
-/** The text an ordinary session opens with: the next line and a space. */
-export const openingText = (scaffold: string) => (scaffold ? `${scaffold} ` : '');
-
 type Props = {
   sessionId: string;
-  /**
-   * The user's own line from last time, or '' for a blank sheet. Ordinary
-   * sessions open with it as the start of the text, editable like the rest;
-   * "Di getto" shows it as a fixed scaffold before the text (spec §4, §5).
-   */
-  scaffold: string;
   /** Session length in seconds; 0 means no limit. */
   defaultDurationSec: number;
   onDurationChange: (sec: number) => void;
@@ -44,6 +36,8 @@ type Props = {
   onGettoChange?: (on: boolean) => void;
   /** The language switch on the about page. */
   onLocaleChange?: (locale: Locale) => void;
+  /** Linking the Telegram archive, on the about page. */
+  archive: ComponentProps<typeof ArchiveSettings>;
 };
 
 const EXTENSION_SEC = 300;
@@ -60,12 +54,9 @@ const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 const clampCursor = (c: Cursor, n: number): Cursor =>
   c.start <= n && c.end <= n && c.focus <= n ? c : { start: Math.min(c.start, n), end: Math.min(c.end, n), focus: Math.min(c.focus, n) };
 
-export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange }: Props) {
+export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange, archive }: Props) {
   const { t } = useI18n();
-  const opening = openingText(scaffold);
-  /** The next line as a fixed scaffold: "Di getto" only. */
-  const fixed = getto ? scaffold : '';
-  const [text, setText] = useState(() => (getto ? '' : opening));
+  const [text, setText] = useState('');
   const [run, setRun] = useState<TimerRun | null>(null);
   const [timeUp, setTimeUp] = useState(false);
   /** The pointer is at the bottom edge, or the page was tapped. */
@@ -76,20 +67,17 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const [toast, setToast] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   /** Caret and selection in the text (ordinary sessions; "Di getto" stays at the end). */
-  const [cursor, setCursor] = useState<Cursor>(() => {
-    const n = getto ? 0 : opening.length;
-    return { start: n, end: n, focus: n };
-  });
+  const [cursor, setCursor] = useState<Cursor>({ start: 0, end: 0, focus: 0 });
 
   const root = useRef<HTMLElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const view = useRef<HTMLDivElement>(null);
-  /** The session text inside the view, without the scaffold. */
+  /** The session text inside the view. */
   const txt = useRef<HTMLSpanElement>(null);
   /** The x the caret keeps across Up and Down presses. */
   const goalX = useRef<number | null>(null);
   /** The text as of the last input, for autosave and closing. */
-  const latest = useRef(getto ? '' : opening);
+  const latest = useRef('');
   const firstAt = useRef<number | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const extensions = useRef(0);
@@ -109,20 +97,6 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     focusPage();
     return () => window.clearTimeout(toastTimer.current);
   }, []);
-
-  // Before the first keystroke, "Di getto" can be switched: the next line
-  // moves between the text (ordinary) and the fixed scaffold ("Di getto").
-  useEffect(() => {
-    const el = ta.current;
-    if (!el || live.current.run !== null) return;
-    const value = getto ? '' : opening;
-    guard.current = initialGuard();
-    el.value = value;
-    el.setSelectionRange(value.length, value.length);
-    latest.current = value;
-    setText(value);
-    setCursor({ start: value.length, end: value.length, focus: value.length });
-  }, [getto, opening]);
 
   useEffect(() => platform.fullscreen.onChange(() => setFullscreen(platform.fullscreen.active())), []);
 
@@ -264,7 +238,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
         const i = [...node.childNodes].findIndex((k) => k.contains(box));
         return off <= i ? 0 : len;
       }
-      // The "Di getto" scaffold comes before the text.
+      // Anything else in the view comes before the text.
       return box.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING ? 0 : len;
     };
 
@@ -459,10 +433,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
           startedAt: firstAt.current,
           durationSec: run.durationSec,
           extensions: extensions.current,
-          // A page left as it was opened holds nothing to keep: an empty
-          // text deletes the draft.
-          text: !getto && latest.current === opening ? '' : latest.current,
-          scaffold: fixed,
+          text: latest.current,
           updatedAt: Date.now(),
           ...(getto ? { getto: true } : {}),
         };
@@ -531,7 +502,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
     const margin = 64;
     if (c.top < v.top + margin) el.scrollTop -= v.top + margin - c.top;
     else if (c.bottom > v.bottom - margin) el.scrollTop += c.bottom - (v.bottom - margin);
-  }, [text, fixed, timeUp, cursor, atEnd]);
+  }, [text, timeUp, cursor, atEnd]);
 
   const finish = () => {
     if (firstAt.current === null) return;
@@ -558,7 +529,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   };
 
   const currentFile = () =>
-    firstAt.current === null ? null : buildSessionFile({ startedAt: firstAt.current, scaffold: fixed, text: latest.current });
+    firstAt.current === null ? null : buildSessionFile({ startedAt: firstAt.current, text: latest.current });
 
   const exportText = () => {
     const file = currentFile();
@@ -581,8 +552,6 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
   const empty = text.trim() === '';
   const shown: Cursor = getto ? { start: text.length, end: text.length, focus: text.length } : clampCursor(cursor, text.length);
   const lines = fadeMarkdown(text, shown.focus);
-  // A heading, list or quote starts on its own line, not after the scaffold.
-  const gap = !fixed ? '' : lines[0] && lines[0].block !== 'p' ? '\n' : ' ';
 
   return (
     <section
@@ -597,12 +566,6 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
 
       <div className={focused ? 'sheet focus' : 'sheet'}>
         <div className="view" ref={view} aria-hidden="true">
-          {fixed && (
-            <span className="scaf">
-              <MdInline text={fixed} />
-            </span>
-          )}
-          {gap}
           <span ref={txt}>
             <Lines lines={lines} cursor={shown} caret={<i className={shown.start === shown.end ? 'caret' : 'caret hide'} />} />
           </span>
@@ -635,7 +598,7 @@ export function Write({ sessionId, scaffold, defaultDurationSec, onDurationChang
       )}
       <div className="foot controls">
         <div className="icons">
-          {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} />}
+          {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} archive={archive} />}
           {!started && (
             <DurationPicker
               value={duration}

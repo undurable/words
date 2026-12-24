@@ -47,16 +47,10 @@ async function finishWriting(page: Page) {
   await page.getByRole('button', { name: 'Ho finito' }).click();
 }
 
-/** Write, finish, skip the next line, keep nothing: lands on End. */
-async function throughToEnd(page: Page, text: string, keep: number | null = null) {
+/** Write and finish: lands on End. */
+async function throughToEnd(page: Page, text: string) {
   await write(page, text);
   await finishWriting(page);
-  await page.getByRole('button', { name: 'Non lo so ancora' }).click();
-  if (keep === null) await page.getByRole('button', { name: 'Non tenere niente' }).click();
-  else {
-    await page.locator('.seed').nth(keep).click();
-    await page.getByRole('button', { name: 'Tieni questa' }).click();
-  }
   await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible({ timeout: 10_000 });
 }
 
@@ -123,7 +117,7 @@ test('with no limit there is no time line and no time-up', async ({ page }) => {
   await page.clock.fastForward(3 * 3600_000);
   await expect(page.getByText('Tempo. Puoi fermarti qui.')).toHaveCount(0);
   await finishWriting(page);
-  await expect(page.getByRole('heading', { name: 'Cosa succede subito dopo?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible();
 });
 
 test('2. typing starts the timer and hides every control until the pointer nears the bottom edge', async ({ page }) => {
@@ -246,21 +240,25 @@ test('4. time-up, then 5 more minutes', async ({ page }) => {
   await expect(page.getByText('Tempo. Puoi fermarti qui.')).toBeVisible();
 });
 
-test('5. NextLine falls back to the last sentence', async ({ page }) => {
+test('5. End offers only copy, download and send; the next session opens blank', async ({ page }) => {
   await page.goto('/');
-  await throughToEnd(page, 'La cucina è fredda. Il caffè non è pronto.');
-  await expect(page.locator('.card.next q')).toHaveText('Il caffè non è pronto.');
-});
+  await throughToEnd(page, 'Prima frase. Seconda frase.');
+  const end = page.getByRole('region', { name: 'Fine sessione' });
+  // No Web Share in this browser: no "Invia".
+  await expect(end.getByRole('button')).toHaveText([/Scarica il testo/, 'Copia il testo', /Fatto|Simula domani/]);
+  await expect(page.getByRole('complementary')).toHaveCount(0);
 
-test('6. after Seed and End, storage holds only nextLine and the kept seed', async ({ page }) => {
-  await page.goto('/');
-  await throughToEnd(page, 'Prima frase. Seconda frase. Terza frase.', 1);
   await expect.poll(async () => Object.keys(await readStore(page))).toEqual(['state']);
-  const { state } = (await readStore(page)) as { state: { nextLine: string; seeds: { text: string }[] } };
-  expect(state.nextLine).toBe('Terza frase.');
-  expect(state.seeds.map((s) => s.text)).toEqual(['Seconda frase.']);
-  expect(JSON.stringify(state)).not.toContain('Prima frase.');
+  await page.getByRole('button', { name: /Fatto|Simula domani/ }).click();
+  await expect(page$(page)).toHaveValue('');
+  await expect(page$(page)).toBeFocused();
+  const store = await readStore(page);
+  expect(Object.keys(store)).toEqual(['state']);
+  expect(JSON.stringify(store)).not.toContain('frase');
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
+
+  await page.reload();
+  await expect(page$(page)).toHaveValue('');
 });
 
 test('7. End downloads the .md and copies the text, without network', async ({ page, context }) => {
@@ -274,8 +272,7 @@ test('7. End downloads the .md and copies the text, without network', async ({ p
   expect(download.suggestedFilename()).toMatch(/^undurable-words-\d{4}-\d{2}-\d{2}-\d{4}\.md$/);
   const path = await download.path();
   const content = (await import('node:fs')).readFileSync(path, 'utf8');
-  expect(content).toContain('Prima frase.\nSeconda frase.');
-  expect(content).toContain('**Domani riparti da qui:** Seconda frase.');
+  expect(content).toBe(`# Undurable Words · ${download.suggestedFilename().slice(16, 26)}\n\nPrima frase.\nSeconda frase.\n`);
 
   await page.getByRole('button', { name: 'Copia il testo' }).click();
   await expect(page.getByRole('button', { name: 'Copiato' })).toBeVisible();
@@ -318,9 +315,9 @@ test('8. reload mid-session recovers the draft', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Hai una sessione interrotta' })).toBeVisible();
   await page.getByRole('button', { name: 'Chiudi la sessione' }).click();
-  await expect(page.getByRole('heading', { name: 'Cosa succede subito dopo?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Non lo so ancora' }).click();
-  await expect(page.locator('.seed')).toHaveText(['Non voglio perdere questa frase.']);
+  await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible();
+  await expect(page.getByText(/^5 parole in/)).toBeVisible();
+  await expect.poll(async () => Object.keys(await readStore(page))).toEqual(['state']);
 });
 
 test('9. offline load works', async ({ page, context }) => {
@@ -333,56 +330,17 @@ test('9. offline load works', async ({ page, context }) => {
   await expect(page$(page)).toBeFocused();
 });
 
-test.describe('10. reduced motion', () => {
-  test.use({ reducedMotion: 'reduce' });
-
-  test('makes the dissolve instant', async ({ page }) => {
-    await page.goto('/');
-    await write(page, 'Uno. Due. Tre.');
-    await finishWriting(page);
-    await page.getByRole('button', { name: 'Non lo so ancora' }).click();
-    await page.locator('.seed').first().click();
-    await page.getByRole('button', { name: 'Tieni questa' }).click();
-    await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible({ timeout: 300 });
-  });
-});
-
-test.describe('install invitation (iOS)', () => {
-  test.use({
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-  });
-
-  test('shows once, after the second completed session, with manual steps', async ({ page }) => {
-    await page.goto('/');
-    await throughToEnd(page, 'Prima sessione.');
-    const invite = page.getByRole('complementary', { name: 'Installa l’app' });
-    await expect(page.getByRole('complementary', { name: 'Promemoria' })).toBeVisible();
-    await expect(invite).toHaveCount(0);
-    await page.getByRole('button', { name: /Fatto|Simula domani/ }).click();
-
-    await throughToEnd(page, 'Seconda sessione.');
-    await expect(invite).toBeVisible();
-    await invite.getByRole('button', { name: 'Aggiungi alla Home' }).click();
-    await expect(invite.getByText('Tocca Condividi, poi «Aggiungi alla schermata Home».')).toBeVisible();
-
-    await page.getByRole('button', { name: /Fatto|Simula domani/ }).click();
-    await throughToEnd(page, 'Terza sessione.');
-    await expect(invite).toHaveCount(0);
-  });
-});
-
-test('M0 data in localStorage moves to IndexedDB', async ({ page }) => {
+test('M0 data in localStorage moves to IndexedDB, and the old next line is not used', async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
     localStorage.setItem('undurable-words:v1', JSON.stringify({ nextLine: 'Riga da M0.', seeds: [] }));
   });
   await page.goto('/');
-  await expect(page$(page)).toHaveValue('Riga da M0. ');
+  await expect(page$(page)).toHaveValue('');
   expect(await page.evaluate(() => localStorage.getItem('undurable-words:v1'))).toBeNull();
   await page.reload();
-  await expect(page$(page)).toHaveValue('Riga da M0. ');
+  await expect(page$(page)).toHaveValue('');
 });
 
 test('live Markdown styles headings, emphasis, lists and quotes without changing the text', async ({ page }) => {
@@ -399,135 +357,17 @@ test('live Markdown styles headings, emphasis, lists and quotes without changing
   await page.screenshot({ path: test.info().outputPath('markdown.png') });
 });
 
-test('M2: the first End offers a daily reminder as a calendar event, once', async ({ page }) => {
-  await page.goto('/');
-  await throughToEnd(page, 'Una frase.');
-  const reminder = page.getByRole('complementary', { name: 'Promemoria' });
-  await expect(reminder).toBeVisible();
-  await reminder.getByLabel('Ora').fill('07:45');
-  const [download] = await Promise.all([page.waitForEvent('download'), reminder.getByRole('button', { name: 'Aggiungi al calendario' }).click()]);
-  expect(download.suggestedFilename()).toBe('undurable-words-promemoria.ics');
-  const ics = (await import('node:fs')).readFileSync(await download.path(), 'utf8');
-  expect(ics).toMatch(/DTSTART:\d{8}T074500\r\n/);
-  expect(ics).toContain('RRULE:FREQ=DAILY\r\n');
-  expect(ics).toContain('URL:http://localhost:4173/\r\n');
-  await expect(reminder).toContainText('alle 07:45');
-
-  await expect
-    .poll(async () => ((await readStore(page)) as { state?: { settings: { reminderTime?: string } } }).state?.settings.reminderTime)
-    .toBe('07:45');
-
-  await page.getByRole('button', { name: /Fatto|Simula domani/ }).click();
-  await throughToEnd(page, 'Un’altra frase.');
-  await expect(reminder).toHaveCount(0);
-});
-
-const DAY = 86_400_000;
-const SEED_TEXT = 'Marta apre il cassetto, e trova un biglietto scritto a mano.';
-
-test('M3: Seeds opens from End, re-reads, and restarts from a seed', async ({ page }) => {
-  await page.goto('/');
-  await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
-  await page.getByRole('button', { name: 'Semi' }).click();
-  const item = page.locator('.seed-item');
-  await expect(item).toHaveCount(1);
-  await expect(item.locator('.seed-text')).toHaveText(SEED_TEXT);
-
-  // Back from Seeds returns to End with the session still there.
-  await page.getByRole('button', { name: 'Torna indietro' }).click();
-  await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Semi' }).click();
-  await item.click();
-  await page.getByRole('button', { name: 'Riparti da qui' }).click();
-  // The seed opens the next session's text, as ordinary words.
-  await expect(page$(page)).toHaveValue(`${SEED_TEXT} `);
-  await expect(page.locator('.scaf')).toHaveCount(0);
-});
-
-test('the next line opens the text, and can be deleted', async ({ page }) => {
-  await page.goto('/');
-  await throughToEnd(page, 'Prima sessione.');
-  await page.getByRole('button', { name: /Fatto|Simula domani/ }).click();
-  const ta = page$(page);
-  await expect(ta).toHaveValue('Prima sessione. ');
-  await expect(ta).toBeFocused();
-  // Left as it was opened, the page holds nothing to keep.
-  await page.waitForTimeout(5_500);
-  expect(Object.keys(await readStore(page))).not.toContain('draft');
-  // Deleting the line works like deleting any other words.
-  for (let i = 0; i < 'Prima sessione. '.length; i++) await page.keyboard.press('Backspace');
-  await expect(ta).toHaveValue('');
-  await write(page, 'Tutto nuovo.');
-  await expect(ta).toHaveValue('Tutto nuovo.');
-  await expect(page.locator('.view')).toHaveText('Tutto nuovo.');
-});
-
-test('M3: opt-in decay shortens unvisited seeds, and reading renews them', async ({ page }) => {
-  await page.clock.install();
-  await page.goto('/');
-  await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
-  await page.getByRole('button', { name: 'Semi' }).click();
-  const text = page.locator('.seed-item .seed-text');
-
-  // Off by default: no decay even much later.
-  await page.clock.setSystemTime(Date.now() + 30 * DAY);
-  await page.getByRole('button', { name: 'Torna indietro' }).click();
-  await page.getByRole('button', { name: 'Semi' }).click();
-  await expect(text).toHaveText(SEED_TEXT);
-
-  await page.getByLabel('Lascia sfumare i semi che non rileggi').check();
-  await expect(text).toHaveText('cassetto · biglietto · scritto'); // 30 days unvisited
-
-  await page.locator('.seed-item').click(); // reading renews
-  await expect(text).toHaveText(SEED_TEXT);
-  await page.locator('.seed-item').click();
-  await expect(text).toHaveText(SEED_TEXT);
-
-  const later = await page.evaluate(() => Date.now());
-  await page.clock.setSystemTime(later + 8 * DAY);
-  await page.getByRole('button', { name: 'Torna indietro' }).click();
-  await page.getByRole('button', { name: 'Semi' }).click();
-  await expect(text).toHaveText('Marta apre il cassetto…');
-});
-
-test('M4: seeds export to JSON and import on another device, merging by id', async ({ page, browser }) => {
-  await page.goto('/');
-  await throughToEnd(page, `${SEED_TEXT} Poi esce.`, 0);
-  await page.getByRole('button', { name: 'Semi' }).click();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Esporta i semi (.json)' }).click()]);
-  expect(download.suggestedFilename()).toMatch(/^undurable-words-semi-\d{4}-\d{2}-\d{2}\.json$/);
-  const file = await download.path();
-  const data = JSON.parse((await import('node:fs')).readFileSync(file, 'utf8'));
-  expect(data.format).toBe('undurable-words/seeds');
-  expect(data.seeds.map((s: { text: string }) => s.text)).toEqual([SEED_TEXT]);
-  expect(JSON.stringify(data)).not.toContain('Poi esce');
-
-  const other = await (await browser.newContext()).newPage();
-  await other.goto('/');
-  await throughToEnd(other, 'Un altro telefono.');
-  await other.getByRole('button', { name: 'Semi' }).click();
-  const input = other.locator('input[type=file]');
-  await input.setInputFiles(file);
-  await expect(other.getByRole('status').filter({ hasText: 'importato' })).toHaveText('1 seme importato.');
-  await expect(other.locator('.seed-item .seed-text')).toHaveText(SEED_TEXT);
-  await input.setInputFiles(file);
-  await expect(other.getByText('Nessun seme nuovo nel file.')).toBeVisible();
-  await expect(other.locator('.seed-item')).toHaveCount(1);
-  await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') });
-  await expect(other.getByText('Questo file non contiene semi di Undurable Words.')).toBeVisible();
-});
-
 const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
 
-/** Links a (mocked) Telegram bot from the Semi page, then goes back to End. */
+/** Links a (mocked) Telegram bot from the about page, then goes back to the sheet. */
 async function linkTelegram(page: Page) {
-  await page.getByRole('button', { name: 'Semi' }).click();
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByLabel(/Chat o canale/).fill('-1001234567890');
   await page.getByRole('button', { name: 'Collega' }).click();
   await expect(page.getByText('Collegato a -1001234567890.', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Torna indietro' }).click();
+  await page.getByRole('button', { name: 'Torna al foglio' }).click();
+  await expect(page$(page)).toBeFocused();
 }
 
 test('M5: a linked Telegram bot receives the session as a .md document', async ({ page }) => {
@@ -537,8 +377,8 @@ test('M5: a linked Telegram bot receives the session as a .md document', async (
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"result":{}}', headers: { 'access-control-allow-origin': '*' } });
   });
   await page.goto('/');
-  await throughToEnd(page, 'Prima frase.\nSeconda frase.');
   await linkTelegram(page);
+  await throughToEnd(page, 'Prima frase.\nSeconda frase.');
   expect(calls.map((c) => c.url)).toEqual([`https://api.telegram.org/bot${TOKEN}/sendMessage`]);
 
   await page.getByRole('button', { name: 'Invia a Telegram' }).click();
@@ -560,8 +400,8 @@ test('M5: offline, the session waits in the outbox and goes when back online', a
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } });
   });
   await page.goto('/');
-  await throughToEnd(page, 'Una frase da non perdere.');
   await linkTelegram(page);
+  await throughToEnd(page, 'Una frase da non perdere.');
 
   online = false;
   await page.getByRole('button', { name: 'Invia a Telegram' }).click();
@@ -582,14 +422,13 @@ test('M5: a refused token is not linked', async ({ page }) => {
     route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false}', headers: { 'access-control-allow-origin': '*' } }),
   );
   await page.goto('/');
-  await throughToEnd(page, 'Prima frase.');
-  await page.getByRole('button', { name: 'Semi' }).click();
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByLabel(/Chat o canale/).fill('@mio_archivio');
   await page.getByRole('button', { name: 'Collega' }).click();
   await expect(page.getByText(/Telegram non ha accettato/)).toBeVisible();
-  const { state } = (await readStore(page)) as { state: { settings: { telegram?: unknown } } };
-  expect(state.settings.telegram).toBeUndefined();
+  const { state } = (await readStore(page)) as { state?: { settings: { telegram?: unknown } } };
+  expect(state?.settings.telegram).toBeUndefined();
 });
 
 test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-up', async ({ page }) => {
@@ -602,9 +441,7 @@ test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-
   await page.goto('/');
   // Without a linked bot there is no "Di getto".
   await expect(page.getByRole('button', { name: /^Di getto/ })).toHaveCount(0);
-  await throughToEnd(page, 'Prima frase.');
   await linkTelegram(page);
-  await page.getByRole('button', { name: 'Fatto' }).click();
 
   const toggle = page.getByRole('button', { name: /^Di getto/ });
   await toggle.click();
@@ -628,11 +465,9 @@ test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-
 
   await page.clock.fastForward(601_000);
   await expect(page.getByText('Tempo. Puoi fermarti qui.')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Cosa succede subito dopo?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible();
   await expect.poll(() => docs.length).toBe(1);
   expect(docs[0]).toContain('Avanti sempre.');
-  await page.getByRole('button', { name: 'Non lo so ancora' }).click();
-  await page.getByRole('button', { name: 'Non tenere niente' }).click();
   await expect(page.getByText('Il testo è partito per Telegram.')).toBeVisible({ timeout: 10_000 });
   const { state } = (await readStore(page)) as { state: { settings: { getto?: boolean } } };
   expect(state.settings.getto).toBe(true);
