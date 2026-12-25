@@ -9,6 +9,9 @@ import type { SessionFile } from '../lib/sessionFile';
 import { DurationPicker } from '../components/DurationPicker';
 import { GettoToggle } from '../components/GettoToggle';
 import { guardReducer, initialGuard } from '../lib/guard';
+import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, importedText } from '../lib/importText';
+import { Icon } from '../components/Icon';
+import type { StringKey } from '../i18n/strings';
 import { About } from '../components/About';
 import { ArchiveSettings } from '../components/ArchiveSettings';
 import { Lines, type Cursor } from '../components/Markdown';
@@ -68,11 +71,14 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   const [typing, setTyping] = useState(false);
   const [fullscreen, setFullscreen] = useState(() => platform.fullscreen.active());
   const [toast, setToast] = useState<string | null>(null);
+  /** The icons behind the dot, bottom left, are shown. */
+  const [tools, setTools] = useState(false);
   const [focused, setFocused] = useState(false);
   /** Caret and selection in the text (ordinary sessions; "Di getto" stays at the end). */
   const [cursor, setCursor] = useState<Cursor>({ start: 0, end: 0, focus: 0 });
 
   const root = useRef<HTMLElement>(null);
+  const toolsBox = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const view = useRef<HTMLDivElement>(null);
   /** The session text inside the view. */
@@ -96,10 +102,30 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
 
   const focusPage = () => ta.current?.focus({ preventScroll: true });
 
+  const say = (key: StringKey) => {
+    setToast(live.current.t(key));
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+  };
+
   useEffect(() => {
     focusPage();
     return () => window.clearTimeout(toastTimer.current);
   }, []);
+
+  // The icons fold back behind the dot on a press elsewhere, or on Esc.
+  useEffect(() => {
+    if (!tools) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' && !document.querySelector('dialog[open]') : !toolsBox.current?.contains(e.target as Node)) setTools(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [tools]);
 
   useEffect(() => platform.fullscreen.onChange(() => setFullscreen(platform.fullscreen.active())), []);
 
@@ -147,12 +173,6 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
     const el = ta.current;
     if (!el) return;
 
-    const say = (key: 'toast.noPaste' | 'toast.getto') => {
-      setToast(live.current.t(key));
-      window.clearTimeout(toastTimer.current);
-      toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
-    };
-
     const syncCursor = () => {
       if (live.current.getto) return;
       const { selectionStart: start, selectionEnd: end, selectionDirection: dir } = el;
@@ -192,6 +212,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
     const onInput = () => {
       setNear(false);
       setTyping(true);
+      setTools(false);
       goalX.current = null;
       commitRef.current(live.current.getto ? guarded({ type: 'input', value: el.value }) : el.value);
       syncCursor();
@@ -531,6 +552,31 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
     focusPage();
   };
 
+  // Opening a text before the first keystroke (spec §4): it becomes the
+  // sheet's text, with the caret at the end. The clock still waits for the
+  // first character typed.
+  const openText = async () => {
+    const file = await platform.openTextFile(IMPORT_ACCEPT);
+    focusPage();
+    const el = ta.current;
+    if (!file || !el || live.current.run !== null) return;
+    if (file.size > IMPORT_MAX_BYTES) return say('toast.importTooBig');
+    let value: string;
+    try {
+      value = importedText(await file.text());
+    } catch {
+      return say('toast.importFailed');
+    }
+    if (value.includes('\u0000')) return say('toast.importFailed');
+    el.value = value;
+    el.setSelectionRange(value.length, value.length);
+    latest.current = value;
+    guard.current = initialGuard(value);
+    setText(value);
+    setCursor({ start: value.length, end: value.length, focus: value.length });
+    setTools(false);
+  };
+
   const currentFile = () =>
     firstAt.current === null ? null : buildSessionFile({ startedAt: firstAt.current, text: latest.current });
 
@@ -600,45 +646,63 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
         </div>
       )}
       <div className="foot controls">
-        <div className="icons">
-          {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} theme={theme} onThemeChange={onThemeChange} archive={archive} />}
-          {!started && (
-            <DurationPicker
-              value={duration}
-              allowNone={!getto}
-              onChange={(sec) => {
-                onDurationChange(sec);
-                focusPage();
-              }}
-            />
-          )}
-          {!started && gettoAvailable && onGettoChange && (
-            <GettoToggle
-              on={getto}
-              onChange={(on) => {
-                onGettoChange(on);
-                focusPage();
-              }}
-            />
-          )}
-          {platform.fullscreen.supported() && (
-            <button
-              className="icon"
-              type="button"
-              aria-label={t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
-              title={t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
-              aria-pressed={fullscreen}
-              onClick={toggleFullscreen}
-            >
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                {fullscreen ? (
-                  <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-                ) : (
-                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-                )}
-              </svg>
-            </button>
-          )}
+        <div className={tools ? 'tools open' : 'tools'} ref={toolsBox}>
+          <button
+            className="dot"
+            type="button"
+            aria-label={t(tools ? 'tools.close' : 'tools.open')}
+            title={t(tools ? 'tools.close' : 'tools.open')}
+            aria-expanded={tools}
+            aria-controls="tools"
+            onClick={(e) => {
+              setTools((o) => !o);
+              // A click or tap keeps the caret on the page, so typing goes on;
+              // the keyboard stays on the dot, to Tab into the icons.
+              if (e.detail > 0) focusPage();
+            }}
+          >
+            <i />
+          </button>
+          <div className="icons" id="tools" inert={!tools}>
+            {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} theme={theme} onThemeChange={onThemeChange} archive={archive} />}
+            {!started && (
+              <DurationPicker
+                value={duration}
+                allowNone={!getto}
+                onChange={(sec) => {
+                  onDurationChange(sec);
+                  focusPage();
+                }}
+              />
+            )}
+            {!started && gettoAvailable && onGettoChange && (
+              <GettoToggle
+                on={getto}
+                onChange={(on) => {
+                  onGettoChange(on);
+                  focusPage();
+                }}
+              />
+            )}
+            {/* "Di getto" takes nothing it did not see typed, like a paste. */}
+            {!started && !getto && (
+              <button className="icon" type="button" aria-label={t('import.open')} title={t('import.open')} onClick={() => void openText()}>
+                <Icon name="import" />
+              </button>
+            )}
+            {platform.fullscreen.supported() && (
+              <button
+                className="icon"
+                type="button"
+                aria-label={t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
+                title={t(fullscreen ? 'fullscreen.exit' : 'fullscreen.enter')}
+                aria-pressed={fullscreen}
+                onClick={toggleFullscreen}
+              >
+                <Icon name={fullscreen ? 'fullscreenExit' : 'fullscreenEnter'} />
+              </button>
+            )}
+          </div>
         </div>
         {started && !empty && (
           <>

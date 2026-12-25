@@ -21,13 +21,14 @@ There is no linter yet. The service worker exists only in production builds (`vi
 
 ## Code map
 
-- `src/lib/`: pure logic with unit tests: `fade`, `sentences` (`Intl.Segmenter` plus repairs for abbreviations, `…` and dialogue; only `countWords` is used by the app now), `timer`, `markdown` (line-based parser for live styling, plus the per-word fade over it), `sessionFile` (the `.md`), `telegram` (Bot API requests, validation, error classes), `outbox` (flush, never drops an item), `guard` (append-only reducer, ‘Di getto’ only).
+- `src/lib/`: pure logic with unit tests: `fade`, `importText` (cleans an opened `.md`/`.txt`), `sentences` (`Intl.Segmenter` plus repairs for abbreviations, `…` and dialogue; only `countWords` is used by the app now), `timer`, `markdown` (line-based parser for live styling, plus the per-word fade over it), `sessionFile` (the `.md`), `telegram` (Bot API requests, validation, error classes), `outbox` (flush, never drops an item), `guard` (append-only reducer, ‘Di getto’ only).
 - `src/archive.ts`: sends sessions to the linked Telegram bot through the outbox, one flush at a time.
 - `src/screens/`: one component per screen. `Write.tsx` binds an invisible textarea with native listeners and draws the text, faded and with live Markdown styling (`components/Markdown.tsx`), in a separate `aria-hidden` view with a fake caret and drawn selection, as the prototype does. The sheet fills the window with no header; controls hide after the first keystroke (`quiet`) until the mouse nears the bottom edge or the page is tapped. TimeUp is a state inside `Write`.
 - `src/App.tsx`: loads storage, then runs the state machine (`Recover` at launch when a draft exists, leading to `End`). The session text lives only in React state and the draft record.
 - `src/storage/`: IndexedDB via `idb`, one `kv` store with three keys: `state` (settings, flags; fields from older versions such as `seeds` are carried along unread, `nextLine` is dropped), `draft` (the session in progress) and `outbox` (M5: sessions waiting for Telegram, deleted once sent). Migrates M0's localStorage on first load. The draft is deleted when the session reaches `End`.
-- `src/platform/`: the `platform` seam: file saving, clipboard, share sheet, Telegram channel, wake lock, persistent storage, full screen.
+- `src/platform/`: the `platform` seam: file saving and opening, clipboard, share sheet, Telegram channel, wake lock, persistent storage, full screen.
 - `components/About.tsx`: the ‘?’ dialog on the sheet; it also holds the Telegram link (`ArchiveSettings`).
+- `components/Icon.tsx`: the shared icon set (one grid, one stroke).
 - `src/i18n/strings.ts`: every UI string, `it` and `en`.
 - `src/styles.css`: one stylesheet ported from the prototype, with the spec §8 tokens as CSS variables.
 
@@ -39,7 +40,7 @@ Undurable Words (subtitle *scripta volant*) is a local-first, offline PWA for wr
 
 These come from the product principles (P1 to P7 in the spec). Each one is meant to be testable, so don't weaken any of them for convenience:
 
-- **Opens straight onto the writing surface**, always a blank sheet: never example text, hints, options or a line from last time. No login, menu or onboarding before the first keystroke.
+- **Opens straight onto the writing surface**, always a blank sheet: never example text, hints, options or a line from last time. No login, menu or onboarding before the first keystroke. The only visible control is a dot bottom left that opens the icons. The user may open a `.md` or `.txt` of their own before typing (`lib/importText`); the clock still starts on the first typed character.
 - **The timer starts on the first `input` event**, not on a button press. Remaining time is always computed from the stored `startedAt` and `durationSec` against the clock, never by counting ticks. Recompute on `visibilitychange` and on resume.
 - **Editing** (spec §5). Ordinary sessions edit freely: paste, selection, caret movement, deleting anywhere, undo. The view draws the caret and selection and maps clicks and Up/Down/Home/End through its own layout. ‘Di getto’ sessions (M5) go forward only: caret at the end, no paste, nothing deleted. No spelling helper: tried and removed as too heavy (spec §11).
 - **Session text is ephemeral.** Autosave as `draft` every 5 s and on `visibilitychange` and `pagehide`. Never discard a draft silently. When the user leaves `End`, delete the full text: nothing of it persists. The one exception is the M5 outbox, which holds a sent session only until Telegram accepts it. The data model is in spec §7.

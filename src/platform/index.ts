@@ -8,6 +8,11 @@ import { classify, sendDocumentRequest, sendMessageRequest, type SendOutcome, ty
 export interface Platform {
   /** Save a text file on the device. Must not use the network. */
   saveTextFile(name: string, content: string, type?: string): Promise<void>;
+  /**
+   * Let the user pick a text file on the device. Resolves to the file, or to
+   * null when the picker is dismissed. Needs a user gesture; never rejects.
+   */
+  openTextFile(accept: string): Promise<File | null>;
   /** True when the system share sheet is available (mostly phones). */
   canShare(): boolean;
   /**
@@ -67,6 +72,17 @@ export const webPlatform: Platform = {
     a.remove();
     // Some browsers read the URL after click() returns.
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+
+  openTextFile(accept) {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = accept;
+      input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
+      input.addEventListener('cancel', () => resolve(null), { once: true });
+      input.click();
+    });
   },
 
   canShare: () => typeof navigator.share === 'function',

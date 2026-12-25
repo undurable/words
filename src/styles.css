@@ -106,7 +106,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .controls .link:hover, .controls .link:focus-visible { color: var(--ink); }
 .controls .done { margin-left: auto; }
 .duration { position: relative; display: flex; }
-.icons { display: flex; align-items: center; margin-left: -12px; }
+/* Bottom left, a dot in ink: it opens the icons and closes them again. */
+.tools { display: flex; align-items: center; margin-left: -12px; }
+.dot { display: grid; place-items: center; width: 44px; height: 44px; border: 0; padding: 0; background: none; }
+.dot > i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); transition: background-color 0.25s, transform 0.25s; }
+.dot:hover > i { transform: scale(1.25); }
+.tools.open .dot > i { background: transparent; }
+.icons { display: flex; align-items: center; opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0s 0.25s; }
+.tools.open .icons { opacity: 1; visibility: visible; transition: opacity 0.25s; }
 .icon { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--mute); }
 .icon:hover, .icon:focus-visible, .icon[aria-expanded='true'] { color: var(--ink); }
 .icon.getto[aria-pressed='true'] { color: var(--time); }

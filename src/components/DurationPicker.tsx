@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
+import { Icon } from './Icon';
 import type { Translate } from '../i18n/strings';
 
 /** Session lengths in seconds; 0 means no limit. 30 s exists in dev builds only. */
@@ -31,10 +32,7 @@ export function DurationPicker({ value, onChange, allowNone = true }: { value: n
   return (
     <div className="duration" ref={root}>
       <button className="icon" type="button" aria-label={current} title={current} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-          <circle cx="12" cy="13.5" r="7.5" />
-          <path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.2-1.2" />
-        </svg>
+        <Icon name="duration" />
       </button>
       {open && (
         <div className="duration-menu" role="group" aria-label={t('duration.label')}>

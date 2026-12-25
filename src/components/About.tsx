@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { ArchiveSettings } from './ArchiveSettings';
 import { useI18n } from '../i18n/context';
+import { Icon } from './Icon';
 import type { Locale, Theme } from '../types';
 
 const PARAGRAPHS = ['about.p1', 'about.p2', 'about.p3', 'about.p4'] as const;
@@ -50,11 +51,7 @@ export function About({
   return (
     <>
       <button className="icon" type="button" aria-label={t('about.open')} title={t('about.open')} onClick={() => setOpen(true)}>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" />
-          <circle cx="12" cy="16.8" r="0.4" fill="currentColor" />
-        </svg>
+        <Icon name="about" />
       </button>
       <dialog
         ref={dialog}

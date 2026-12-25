@@ -42,6 +42,13 @@ async function toEdge(page: Page) {
   await page.mouse.move(120, height - 90);
 }
 
+/** The icons bottom left sit behind a dot; this opens them. */
+async function tools(page: Page) {
+  const dot = page.locator('.dot');
+  if ((await dot.getAttribute('aria-expanded')) !== 'true') await dot.click();
+  await expect(dot).toHaveAttribute('aria-expanded', 'true');
+}
+
 async function finishWriting(page: Page) {
   await toEdge(page);
   await page.getByRole('button', { name: 'Ho finito' }).click();
@@ -54,21 +61,29 @@ async function throughToEnd(page: Page, text: string) {
   await expect(page.getByRole('heading', { name: 'A domani.' })).toBeVisible({ timeout: 10_000 });
 }
 
-test('1. first run is a blank sheet, focused, with three quiet icons as the only controls', async ({ page }) => {
+test('1. first run is a blank sheet, focused, with a dot as the only control, which opens the icons', async ({ page }) => {
   await page.goto('/');
   await expect(page$(page)).toBeFocused();
   await expect(page.locator('.sheet.focus .caret')).toHaveCSS('opacity', '1');
   await expect(page.locator('.caret')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('.view')).toHaveText('');
-  await expect(page.locator('#root button:visible')).toHaveText(['', '', '']);
+  await expect(page.locator('#root button:visible')).toHaveText(['']);
+  await expect(page.locator('.dot')).toHaveAccessibleName('Mostra i comandi');
+  expect((await page.locator('#root').innerText()).trim()).toBe('');
+  await tools(page);
+  await expect(page.locator('.dot')).toHaveAccessibleName('Nascondi i comandi');
+  await expect(page.locator('#root button:visible')).toHaveText(['', '', '', '', '']);
   await expect(page.getByRole('button', { name: "Che cos'è Undurable Words" })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Durata della sessione: 10 min' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apri un testo (.md o .txt)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Schermo intero' })).toBeVisible();
-  expect((await page.locator('#root').innerText()).trim()).toBe('');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#root button:visible')).toHaveText(['']);
 });
 
 test('the "?" opens the about page over the sheet and closes back onto it', async ({ page }) => {
   await page.goto('/');
+  await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   const about = page.getByRole('dialog', { name: 'Undurable Words scripta volant' });
   await expect(about).toBeVisible();
@@ -82,6 +97,7 @@ test('the "?" opens the about page over the sheet and closes back onto it', asyn
   await page.getByRole('button', { name: 'Torna al foglio' }).click();
   await expect(about).toBeHidden();
   await expect(page$(page)).toBeFocused();
+  await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.keyboard.press('Escape');
   await expect(about).toBeHidden();
@@ -95,6 +111,7 @@ test('the about page switches between light and dark, remembered', async ({ page
   await page.goto('/');
   const sheet = page.locator('section.write');
   await expect(sheet).toHaveCSS('background-color', 'rgb(245, 248, 248)');
+  await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   const theme = page.getByRole('group', { name: 'Tema' });
   await expect(theme.getByRole('button', { name: 'Automatico' })).toHaveAttribute('aria-pressed', 'true');
@@ -106,6 +123,7 @@ test('the about page switches between light and dark, remembered', async ({ page
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#141D21');
   // Automatico follows the system again.
+  await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByRole('group', { name: 'Tema' }).getByRole('button', { name: 'Automatico' }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
@@ -117,12 +135,14 @@ test('the stopwatch sets the session length, remembered, and hides once writing 
   await page.clock.install();
   await page.goto('/');
   const watch = page.locator('.duration .icon');
+  await tools(page);
   await watch.click();
   await expect(page.locator('.duration-menu button')).toHaveText(['5 min', '10 min', '20 min', 'Senza limite']);
   await page.getByRole('button', { name: '5 min' }).click();
   await expect(page.locator('.duration-menu')).toHaveCount(0);
   await expect(page$(page)).toBeFocused();
   await page.reload();
+  await tools(page);
   await expect(page.getByRole('button', { name: 'Durata della sessione: 5 min' })).toBeVisible();
   await write(page, 'Breve.');
   await expect(watch).toHaveCount(0);
@@ -133,6 +153,7 @@ test('the stopwatch sets the session length, remembered, and hides once writing 
 test('with no limit there is no time line and no time-up', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
+  await tools(page);
   await page.locator('.duration .icon').click();
   await page.getByRole('button', { name: 'Senza limite' }).click();
   await write(page, 'Senza fretta.');
@@ -154,7 +175,9 @@ test('2. typing starts the timer and hides every control until the pointer nears
   await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
   await toEdge(page);
   await expect(page.locator('.controls')).toHaveCSS('opacity', '1');
-  await expect(page.locator('.controls button')).toHaveText(['', 'Copia', 'Esporta (.md)', 'Ho finito']);
+  await expect(page.locator('.controls button')).toHaveText(['', '', 'Copia', 'Esporta (.md)', 'Ho finito']);
+  await expect(page.locator('.controls .icon')).not.toBeVisible();
+  await tools(page);
   await expect(page.locator('.controls .icon')).toHaveAccessibleName('Schermo intero');
   await page.mouse.move(120, 220);
   await expect(page.locator('.controls')).toHaveCSS('opacity', '0');
@@ -185,6 +208,27 @@ test('the text can be copied and exported while writing', async ({ page, context
   await expect(page$(page)).toHaveValue('Prima riga.\nSeconda riga.');
 });
 
+test('a .md or .txt opened before writing fills the sheet; the clock waits for the first keystroke', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await tools(page);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Apri un testo (.md o .txt)' }).click()]);
+  await chooser.setFiles({
+    name: 'vecchio.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('\uFEFF# Undurable Words · 2026-12-20\r\n\r\n# Titolo\r\nUna riga.\r\n'),
+  });
+  await expect(page$(page)).toHaveValue('# Titolo\nUna riga.');
+  await expect(page.locator('.view')).toHaveText('# Titolo\nUna riga.');
+  await expect(page$(page)).toBeFocused();
+  await expect(page.locator('.bar.on')).toHaveCount(0);
+  await expect(page.locator('.dot')).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.type(' Due.');
+  await expect(page$(page)).toHaveValue('# Titolo\nUna riga. Due.');
+  await expect(page.locator('.bar.on')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Apri un testo/ })).toHaveCount(0);
+});
+
 test('a page emptied by deleting leaves no draft', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
@@ -198,12 +242,14 @@ test('a page emptied by deleting leaves no draft', async ({ page }) => {
 
 test('full screen toggles and leaves the caret on the page', async ({ page }) => {
   await page.goto('/');
+  await tools(page);
   await page.getByRole('button', { name: 'Schermo intero' }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
   await expect(page$(page)).toBeFocused();
   await page.keyboard.type('Scrivo subito.');
   await expect(page$(page)).toHaveValue('Scrivo subito.');
   await toEdge(page);
+  await tools(page);
   await page.getByRole('button', { name: 'Esci da schermo intero' }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
 });
@@ -384,6 +430,7 @@ const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
 
 /** Links a (mocked) Telegram bot from the about page, then goes back to the sheet. */
 async function linkTelegram(page: Page) {
+  await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByLabel(/Chat o canale/).fill('-1001234567890');
@@ -445,6 +492,7 @@ test('M5: a refused token is not linked', async ({ page }) => {
     route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false}', headers: { 'access-control-allow-origin': '*' } }),
   );
   await page.goto('/');
+  await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByLabel(/Chat o canale/).fill('@mio_archivio');
@@ -467,8 +515,11 @@ test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-
   await linkTelegram(page);
 
   const toggle = page.getByRole('button', { name: /^Di getto/ });
+  await tools(page);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  // "Di getto" opens no file: like a paste, it would put text not typed.
+  await expect(page.getByRole('button', { name: /^Apri un testo/ })).toHaveCount(0);
   await write(page, 'Avanti');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Control+Backspace');
