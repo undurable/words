@@ -87,13 +87,13 @@ test('the "?" opens the about page over the sheet and closes back onto it', asyn
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   const about = page.getByRole('dialog', { name: 'Undurable Words scripta volant' });
   await expect(about).toBeVisible();
-  await expect(about).toContainText('Sbiadiscono sullo schermo, non si perdono.');
+  await expect(about).toContainText('Qui si viene a scrivere e basta.');
   await about.getByRole('button', { name: 'English' }).click();
-  await expect(about).toContainText('They fade on screen; they are not lost.');
+  await expect(about).toContainText('You come here to write, and that is all.');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect.poll(async () => ((await readStore(page)) as { state?: { settings: { locale: string } } }).state?.settings.locale).toBe('en');
   await about.getByRole('button', { name: 'Italiano' }).click();
-  await expect(about).toContainText('Sbiadiscono sullo schermo, non si perdono.');
+  await expect(about).toContainText('Qui si viene a scrivere e basta.');
   await page.getByRole('button', { name: 'Torna al foglio' }).click();
   await expect(about).toBeHidden();
   await expect(page$(page)).toBeFocused();
@@ -502,7 +502,7 @@ test('M5: a refused token is not linked', async ({ page }) => {
   expect(state?.settings.telegram).toBeUndefined();
 });
 
-test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-up', async ({ page }) => {
+test('M5: "Flusso di coscienza" refuses deleting, has no TimeUp and sends the text at time-up', async ({ page }) => {
   const docs: string[] = [];
   await page.route('https://api.telegram.org/**', async (route) => {
     if (route.request().url().endsWith('/sendDocument')) docs.push(route.request().postDataBuffer()?.toString('utf8') ?? '');
@@ -510,21 +510,21 @@ test('M5: "Di getto" refuses deleting, has no TimeUp and sends the text at time-
   });
   await page.clock.install();
   await page.goto('/');
-  // Without a linked bot there is no "Di getto".
-  await expect(page.getByRole('button', { name: /^Di getto/ })).toHaveCount(0);
+  // Without a linked bot there is no "Flusso di coscienza".
+  await expect(page.getByRole('button', { name: /^Flusso di coscienza/ })).toHaveCount(0);
   await linkTelegram(page);
 
-  const toggle = page.getByRole('button', { name: /^Di getto/ });
+  const toggle = page.getByRole('button', { name: /^Flusso di coscienza/ });
   await tools(page);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  // "Di getto" opens no file: like a paste, it would put text not typed.
+  // "Flusso di coscienza" opens no file: like a paste, it would put text not typed.
   await expect(page.getByRole('button', { name: /^Apri un testo/ })).toHaveCount(0);
   await write(page, 'Avanti');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Control+Backspace');
   await expect(page$(page)).toHaveValue('Avanti');
-  await expect(page.getByText('Di getto: si va solo avanti.')).toBeVisible();
+  await expect(page.getByText('Flusso di coscienza: si va solo avanti.')).toBeVisible();
   await page.keyboard.press('Home');
   await page.evaluate(() => {
     const dt = new DataTransfer();

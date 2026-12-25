@@ -1,5 +1,5 @@
 /**
- * Append-only input guard, for the "Di getto" mode (M5, spec §5): nothing
+ * Append-only input guard, for the "Flusso di coscienza" mode (M5, spec §5): nothing
  * typed can be deleted. Ordinary sessions allow deleting from the end.
  *
  * Pure reducer: the DOM layer feeds it every `input`, `compositionstart`

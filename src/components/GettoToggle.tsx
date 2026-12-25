@@ -2,7 +2,7 @@ import { useI18n } from '../i18n/context';
 import { Icon } from './Icon';
 
 /**
- * "Di getto" (M5): no deleting, and the text goes to the linked archive by
+ * "Flusso di coscienza" (M5): no deleting, and the text goes to the linked archive by
  * itself at time-up. A quiet icon before the first keystroke, like the
  * stopwatch; the choice is remembered.
  */

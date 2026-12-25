@@ -13,7 +13,7 @@ export type Settings = {
   theme?: Theme;
   /** M5, opt-in: a Telegram bot that archives sessions. Stays on this device. */
   telegram?: { token: string; chatId: string };
-  /** M5: "Di getto" sessions (no deleting, sent at time-up), when a bot is linked. */
+  /** M5: "Flusso di coscienza" sessions (no deleting, sent at time-up), when a bot is linked. */
   getto?: boolean;
 };
 
@@ -25,7 +25,7 @@ export type Draft = {
   text: string;
   /** Last autosave, epoch ms: ends the session clock when a draft is recovered. */
   updatedAt: number;
-  /** A "Di getto" session (M5): sent to the archive when recovered. */
+  /** A "Flusso di coscienza" session (M5): sent to the archive when recovered. */
   getto?: boolean;
 };
 

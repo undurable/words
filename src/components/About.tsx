@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/context';
 import { Icon } from './Icon';
 import type { Locale, Theme } from '../types';
 
-const PARAGRAPHS = ['about.p1', 'about.p2', 'about.p3', 'about.p4'] as const;
+const PARAGRAPHS = ['about.p1', 'about.p2', 'about.p3'] as const;
 
 /** Each language named in itself. */
 const LANGUAGES: { locale: Locale; name: string }[] = [

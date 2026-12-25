@@ -16,7 +16,7 @@ type Props = {
   onDone: () => void;
   /** Sends to the linked archive (M5); absent when no archive is linked. */
   onArchive?: (file: SessionFile) => Promise<ArchiveResult>;
-  /** "Di getto": how the automatic send went. */
+  /** "Flusso di coscienza": how the automatic send went. */
   archived?: ArchiveResult | 'sending';
 };
 

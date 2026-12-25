@@ -22,7 +22,7 @@ import type { Draft, Locale, Theme } from './types';
  */
 type Session = WriteResult & {
   id: string;
-  /** "Di getto" (M5): how the automatic send went. */
+  /** "Flusso di coscienza" (M5): how the automatic send went. */
   archived?: ArchiveResult | 'sending';
 };
 
@@ -117,7 +117,7 @@ function Flow({
     return outcome;
   };
 
-  /** "Di getto": the text goes as it was at time-up, without closing lines. */
+  /** "Flusso di coscienza": the text goes as it was at time-up, without closing lines. */
   const autoArchive = (s: Pick<Session, 'id' | 'startedAt' | 'text'>) => {
     if (!telegram || !s.text.trim()) return undefined;
     const file = buildSessionFile({ startedAt: s.startedAt, text: s.text });

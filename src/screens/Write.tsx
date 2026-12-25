@@ -33,7 +33,7 @@ type Props = {
   onDraft: (draft: Draft) => void;
   /** Sends to the linked archive (M5); absent when no archive is linked. */
   onArchive?: (file: SessionFile) => Promise<ArchiveResult>;
-  /** "Di getto" can be chosen (a bot is linked), and whether it is on. */
+  /** "Flusso di coscienza" can be chosen (a bot is linked), and whether it is on. */
   gettoAvailable?: boolean;
   getto?: boolean;
   onGettoChange?: (on: boolean) => void;
@@ -47,7 +47,7 @@ type Props = {
 };
 
 const EXTENSION_SEC = 300;
-/** "Di getto" needs an end: "no limit" becomes the default length. */
+/** "Flusso di coscienza" needs an end: "no limit" becomes the default length. */
 const GETTO_FALLBACK_SEC = 600;
 const AUTOSAVE_MS = 5000;
 const TOAST_MS = 1800;
@@ -74,7 +74,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   /** The icons behind the dot, bottom left, are shown. */
   const [tools, setTools] = useState(false);
   const [focused, setFocused] = useState(false);
-  /** Caret and selection in the text (ordinary sessions; "Di getto" stays at the end). */
+  /** Caret and selection in the text (ordinary sessions; "Flusso di coscienza" stays at the end). */
   const [cursor, setCursor] = useState<Cursor>({ start: 0, end: 0, focus: 0 });
 
   const root = useRef<HTMLElement>(null);
@@ -92,7 +92,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   const extensions = useRef(0);
 
   const duration = getto && defaultDurationSec === 0 ? GETTO_FALLBACK_SEC : defaultDurationSec;
-  /** "Di getto": the text that can no longer be deleted. */
+  /** "Flusso di coscienza": the text that can no longer be deleted. */
   const guard = useRef(initialGuard());
 
   // Latest values for the native listeners below, which are bound once.
@@ -167,7 +167,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   // Spec §5. Ordinary sessions edit freely: paste, select, move the caret,
   // undo. The text is drawn in a separate view with its own layout, so
   // clicks and vertical moves are mapped through that view.
-  // "Di getto" goes forward only: the caret stays at the end, nothing is
+  // "Flusso di coscienza" goes forward only: the caret stays at the end, nothing is
   // pasted or deleted.
   useEffect(() => {
     const el = ta.current;
@@ -197,7 +197,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
       }, 0);
     };
 
-    // "Di getto": whatever slipped past beforeinput (mobile keyboards) is put back.
+    // "Flusso di coscienza": whatever slipped past beforeinput (mobile keyboards) is put back.
     const guarded = (event: Parameters<typeof guardReducer>[1]) => {
       const r = guardReducer(guard.current, event);
       guard.current = r.state;
@@ -533,7 +533,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
     onFinish({ text: latest.current, startedAt: firstAt.current, finishedAt: Date.now(), ...(getto ? { getto: true } : {}) });
   };
 
-  // "Di getto" has no TimeUp: the session closes, and the text is sent.
+  // "Flusso di coscienza" has no TimeUp: the session closes, and the text is sent.
   const finishRef = useRef(finish);
   finishRef.current = finish;
   useEffect(() => {
@@ -622,7 +622,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
         <textarea
           ref={ta}
           className="input"
-          aria-label={t('write.aria')}
+          aria-label={t(getto ? 'write.ariaGetto' : 'write.aria')}
           autoCapitalize="sentences"
           autoCorrect="off"
           spellCheck={false}
@@ -684,7 +684,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
                 }}
               />
             )}
-            {/* "Di getto" takes nothing it did not see typed, like a paste. */}
+            {/* "Flusso di coscienza" takes nothing it did not see typed, like a paste. */}
             {!started && !getto && (
               <button className="icon" type="button" aria-label={t('import.open')} title={t('import.open')} onClick={() => void openText()}>
                 <Icon name="import" />
@@ -706,7 +706,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
         </div>
         {started && !empty && (
           <>
-            {/* "Di getto": nothing to take away mid-session; it all goes at the end. */}
+            {/* "Flusso di coscienza": nothing to take away mid-session; it all goes at the end. */}
             {!getto && (
               <>
                 <CopyButton text={text} label="write.copy" />
