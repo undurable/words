@@ -35,7 +35,7 @@ Flow: `Write` -> (`TimeUp`) -> `End` -> `Write`.
 ### Write
 
 - The whole window is the sheet: no header, border, label, hint or duration choice. On load, focus the writing surface. Every session opens on a blank sheet with a steady caret (it never blinks).
-- Before the first keystroke the only controls are three icons, bottom left: a question mark (‘Che cos’è Undurable Words’), a stopwatch and a full-screen icon (‘Schermo intero’). The question mark opens an about page over the sheet, as a modal dialog: the wordmark UNDURABLE WORDS with scripta volant under it, a language switch (‘Italiano’ · ‘English’, each named in itself; it changes the whole UI and is kept in `Settings.locale`), four short paragraphs on what the app is for and how it works (the `about.p1`–`about.p4` strings: focus and motivation through short, timed sessions with no distractions; free editing, with words that fade on screen but are never lost, and ‘Di getto’ for going forward only; ending when you choose, then copying, downloading or sending; the writing does not stay in the app, you choose where to entrust it), the Telegram archive settings (section 10, M5), and ‘Torna al foglio’ (Esc also closes it). Closing returns focus to the page. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
+- Before the first keystroke the only controls are three icons, bottom left: a question mark (‘Che cos’è Undurable Words’), a stopwatch and a full-screen icon (‘Schermo intero’). The question mark opens an about page over the sheet, as a modal dialog: the wordmark UNDURABLE WORDS with scripta volant under it, a language switch (‘Italiano’ · ‘English’, each named in itself; it changes the whole UI and is kept in `Settings.locale`), a theme switch beside it (‘Automatico’ · ‘Chiaro’ · ‘Scuro’, section 8), four short paragraphs on what the app is for and how it works (the `about.p1`–`about.p4` strings: focus and motivation through short, timed sessions with no distractions; free editing, with words that fade on screen but are never lost, and ‘Di getto’ for going forward only; ending when you choose, then copying, downloading or sending; the writing does not stay in the app, you choose where to entrust it), the Telegram archive settings (section 10, M5), and ‘Torna al foglio’ (Esc also closes it). Closing returns focus to the page. The stopwatch (label ‘Durata della sessione: 10 min’) opens a small list: 5 min, 10 min (default), 20 min, ‘Senza limite’; dev builds add 30 s. The choice is kept in `Settings.defaultDurationSec` and returns focus to the page. ‘Senza limite’ has no time line and no `TimeUp`: the session ends with ‘Ho finito’.
 - The full-screen icon is shown where the Fullscreen API exists (not on iPhone). Browsers require a tap or click, so the app cannot open full screen by itself. Entering returns focus to the page. In full screen its label is ‘Esci da schermo intero’ and the icon points inward; Esc and the back gesture also work.
 - After the first keystroke every control is hidden, and so is the mouse pointer while typing. The controls appear when the mouse comes within 140 px of the bottom edge, on a tap anywhere, or on keyboard focus: the full-screen icon, ‘Copia’, ‘Esporta (.md)’, ‘Invia’ (only where the system share sheet exists) and ‘Ho finito’. They stay visible during `TimeUp`.
 - ‘Copia’, ‘Esporta (.md)’ and ‘Invia’ work at any time on the whole text so far, like those on `End`.
@@ -92,7 +92,7 @@ Ordinary sessions:
 ## 7. Data model
 
 ```ts
-type Settings = { locale: 'it' | 'en'; defaultDurationSec: number; telegram?: { token: string; chatId: string }; getto?: boolean }; // defaultDurationSec: 0 = no limit; telegram, getto: M5 opt-in
+type Settings = { locale: 'it' | 'en'; defaultDurationSec: number; theme?: 'light' | 'dark'; telegram?: { token: string; chatId: string }; getto?: boolean }; // defaultDurationSec: 0 = no limit; theme: absent = follow the system; telegram, getto: M5 opt-in
 type Draft = { id: string; startedAt: number; durationSec: number; extensions: number; text: string; updatedAt: number; getto?: boolean }; // updatedAt: last autosave, ends the session clock on recovery; getto: sent to the archive when recovered
 type AppState = { settings: Settings }; // stored with flags: { persistRequested }
 type OutboxItem = { id: string; file: { name: string; content: string; type: string }; createdAt: number; attempts: number }; // M5, key 'outbox'
@@ -115,7 +115,7 @@ One quiet column, max width 700 px, side gutter 16 px. The writing sheet fills t
 | rule | #C9D3D6 | #27363C |
 | time | #C23B22 | #FF7B5A |
 
-Follow `prefers-color-scheme`, with a manual override through `data-theme`.
+Follow `prefers-color-scheme`, with a manual override through `data-theme`. The about page offers ‘Automatico’ (the default: follow the system), ‘Chiaro’ and ‘Scuro’; the choice applies at once, is kept in `Settings.theme` and is applied at launch. With a choice, both `theme-color` metas take that theme's `sheet` color.
 
 Typography: **Jost** everywhere (Google Fonts, self-host in the build). Writing text weight 300, size `clamp(1.3rem, 1.05rem + 1.4vw, 1.8rem)`, line-height 1.6. Headings weight 300, `clamp(1.9rem, 1.4rem + 2vw, 2.5rem)`. UI weight 400. Header: wordmark UNDURABLE WORDS (uppercase, 0.78 rem, letter-spacing 0.2 em) on the left, subtitle scripta volant (italic, weight 300, letter-spacing 0.06 em) on the right. No date in the header. `Write` has no header. ‘Di getto’ scaffold line: italic, `mute` color.
 
@@ -138,6 +138,10 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 | about.open | Che cos’è Undurable Words |
 | about.close | Torna al foglio |
 | about.lang | Lingua |
+| about.theme | Tema |
+| about.themeAuto | Automatico |
+| about.themeLight | Chiaro |
+| about.themeDark | Scuro |
 | timeup.title | Tempo. Puoi fermarti qui. |
 | timeup.more | Ancora 5 minuti |
 | timeup.close | Chiudi |
@@ -189,6 +193,7 @@ Accessibility: the writing textarea has an `aria-label` that says text can be de
 
 Decided:
 
+- 2026-12-24: a theme switch on the about page (‘Automatico’ · ‘Chiaro’ · ‘Scuro’), beside the language switch, at the user's request. ‘Automatico’ follows the system, as before.
 - 2026-12-24: the end of a session is simplified, at the user's request: `End` offers only copy, download and send (plus the Telegram send with a linked bot) and ‘Fatto’. Removed: `NextLine`, `Seed`, the ‘Semi’ page (seed decay, export and import), the reminder and install invitations. Every session opens on a blank sheet. The Telegram link moves to the about page. Seeds already stored are left in storage, unread.
 - 2026-12-22: the session can be sent to another app through the system share sheet (‘Invia’ in `Write`, ‘Invia il testo’ on `End`), as a step towards an external archive of sessions (Telegram, mail). No network request from the app. An opt-in Telegram bot and a ‘Di getto’ mode (no deleting, sent automatically at time-up) are planned next.
 - 2026-12-22 (M5): an opt-in Telegram bot archives sessions, the only network requests the app makes, and only after the user links it. Email was left out: a browser cannot send mail without a server, and ‘Invia’ through the share sheet already reaches mail apps. ‘Di getto’ (the user’s ‘kamikaze’ mode, renamed) is offered only with a linked bot, since only the bot can send without a tap.

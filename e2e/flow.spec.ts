@@ -90,6 +90,29 @@ test('the "?" opens the about page over the sheet and closes back onto it', asyn
   await expect(page.getByRole('button', { name: "Che cos'è Undurable Words" })).toHaveCount(0);
 });
 
+test('the about page switches between light and dark, remembered', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const sheet = page.locator('section.write');
+  await expect(sheet).toHaveCSS('background-color', 'rgb(245, 248, 248)');
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  const theme = page.getByRole('group', { name: 'Tema' });
+  await expect(theme.getByRole('button', { name: 'Automatico' })).toHaveAttribute('aria-pressed', 'true');
+  await theme.getByRole('button', { name: 'Scuro' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(sheet).toHaveCSS('background-color', 'rgb(20, 29, 33)');
+  await expect.poll(async () => ((await readStore(page)) as { state?: { settings: { theme?: string } } }).state?.settings.theme).toBe('dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#141D21');
+  // Automatico follows the system again.
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await page.getByRole('group', { name: 'Tema' }).getByRole('button', { name: 'Automatico' }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(sheet).toHaveCSS('background-color', 'rgb(20, 29, 33)');
+});
+
 test('the stopwatch sets the session length, remembered, and hides once writing starts', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');

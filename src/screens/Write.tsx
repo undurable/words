@@ -16,7 +16,7 @@ import { fadeMarkdown } from '../lib/markdown';
 import { buildSessionFile } from '../lib/sessionFile';
 import { isTimeUp, remainingMs, type TimerRun } from '../lib/timer';
 import { platform } from '../platform';
-import type { Draft, Locale } from '../types';
+import type { Draft, Locale, Theme } from '../types';
 
 export type WriteResult = { text: string; startedAt: number; finishedAt: number; getto?: boolean };
 
@@ -36,6 +36,9 @@ type Props = {
   onGettoChange?: (on: boolean) => void;
   /** The language switch on the about page. */
   onLocaleChange?: (locale: Locale) => void;
+  /** The theme switch on the about page; null follows the system. */
+  theme?: Theme | null;
+  onThemeChange?: (theme: Theme | null) => void;
   /** Linking the Telegram archive, on the about page. */
   archive: ComponentProps<typeof ArchiveSettings>;
 };
@@ -54,7 +57,7 @@ const NAV_KEYS = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 const clampCursor = (c: Cursor, n: number): Cursor =>
   c.start <= n && c.end <= n && c.focus <= n ? c : { start: Math.min(c.start, n), end: Math.min(c.end, n), focus: Math.min(c.focus, n) };
 
-export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange, archive }: Props) {
+export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinish, onDraft, onArchive, gettoAvailable = false, getto = false, onGettoChange, onLocaleChange, theme = null, onThemeChange, archive }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const [run, setRun] = useState<TimerRun | null>(null);
@@ -598,7 +601,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
       )}
       <div className="foot controls">
         <div className="icons">
-          {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} archive={archive} />}
+          {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} theme={theme} onThemeChange={onThemeChange} archive={archive} />}
           {!started && (
             <DurationPicker
               value={duration}

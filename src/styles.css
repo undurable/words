@@ -151,7 +151,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .about .archive .steps, .about .archive .note { color: var(--mute); }
 .about .about-motto { color: var(--mute); font-style: italic; font-size: 1rem; }
 .about-body > div { margin-top: 12px; }
-.about-body > .about-lang { margin: -12px 0 12px; display: flex; gap: 4px; }
+.about-body > .about-prefs { margin: -12px 0 12px; display: flex; flex-wrap: wrap; gap: 0 28px; }
+.about-lang { display: flex; gap: 4px; }
 .about-lang button { min-height: 40px; padding: 0 10px; margin-left: -10px; border: 0; background: none; color: var(--mute); font: inherit; font-size: 0.9rem; }
 .about-lang button + button { margin-left: 0; }
 .about-lang button:hover { color: var(--ink); }

@@ -11,7 +11,8 @@ import * as storage from './storage';
 import { archiveSession, flushArchive, type ArchiveResult } from './archive';
 import type { SessionFile } from './lib/sessionFile';
 import type { TelegramConfig } from './lib/telegram';
-import type { Draft, Locale } from './types';
+import { applyTheme } from './theme';
+import type { Draft, Locale, Theme } from './types';
 
 /**
  * Flow (spec §4): Write (with TimeUp inside) → End → Write, plus Recover at
@@ -36,13 +37,20 @@ export function App() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** Chosen on the about page; until then, the stored setting. */
   const [chosenLocale, setChosenLocale] = useState<Locale | null>(null);
+  /** Chosen on the about page; null: follow the system. */
+  const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
     storage
       .loadAll()
       .catch(() => ({ state: storage.emptyState(), draft: null }))
-      .then(setLoaded);
+      .then((l) => {
+        setTheme(l.state.settings.theme ?? null);
+        setLoaded(l);
+      });
   }, []);
+
+  useEffect(() => applyTheme(theme), [theme]);
 
   const locale = chosenLocale ?? loaded?.state.settings.locale ?? storage.DEFAULT_SETTINGS.locale;
   useEffect(() => {
@@ -52,13 +60,23 @@ export function App() {
   return (
     <I18nProvider locale={locale}>
       <div className="app">
-        {loaded && <Flow initial={loaded} onLocaleChange={setChosenLocale} />}
+        {loaded && <Flow initial={loaded} onLocaleChange={setChosenLocale} theme={theme} onThemeChange={setTheme} />}
       </div>
     </I18nProvider>
   );
 }
 
-function Flow({ initial, onLocaleChange }: { initial: Loaded; onLocaleChange: (locale: Locale) => void }) {
+function Flow({
+  initial,
+  onLocaleChange,
+  theme,
+  onThemeChange,
+}: {
+  initial: Loaded;
+  onLocaleChange: (locale: Locale) => void;
+  theme: Theme | null;
+  onThemeChange: (theme: Theme | null) => void;
+}) {
   const { t, locale } = useI18n();
   const [persisted, setPersisted] = useState(initial.state);
   const [draft, setDraft] = useState(initial.draft);
@@ -172,6 +190,11 @@ function Flow({ initial, onLocaleChange }: { initial: Loaded; onLocaleChange: (l
           onLocaleChange={(l) => {
             onLocaleChange(l);
             update((p) => ({ ...p, settings: { ...p.settings, locale: l } }));
+          }}
+          theme={theme}
+          onThemeChange={(th) => {
+            onThemeChange(th);
+            update((p) => ({ ...p, settings: { ...p.settings, theme: th ?? undefined } }));
           }}
           archive={{ config: telegram, pending, onLink: onLinkArchive, onUnlink: onUnlinkArchive }}
           gettoAvailable={telegram !== undefined}

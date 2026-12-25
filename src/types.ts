@@ -2,10 +2,15 @@
 
 export type Locale = 'it' | 'en';
 
+/** A chosen color scheme; absent in settings, the system's is followed. */
+export type Theme = 'light' | 'dark';
+
 export type Settings = {
   locale: Locale;
   /** Seconds; 0 means no limit. */
   defaultDurationSec: number;
+  /** Chosen on the about page; absent: follow `prefers-color-scheme`. */
+  theme?: Theme;
   /** M5, opt-in: a Telegram bot that archives sessions. Stays on this device. */
   telegram?: { token: string; chatId: string };
   /** M5: "Di getto" sessions (no deleting, sent at time-up), when a bot is linked. */

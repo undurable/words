@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { ArchiveSettings } from './ArchiveSettings';
 import { useI18n } from '../i18n/context';
-import type { Locale } from '../types';
+import type { Locale, Theme } from '../types';
 
 const PARAGRAPHS = ['about.p1', 'about.p2', 'about.p3', 'about.p4'] as const;
 
@@ -11,6 +11,13 @@ const LANGUAGES: { locale: Locale; name: string }[] = [
   { locale: 'en', name: 'English' },
 ];
 
+/** null: follow the system's color scheme. */
+const THEMES = [
+  { theme: null, key: 'about.themeAuto' },
+  { theme: 'light', key: 'about.themeLight' },
+  { theme: 'dark', key: 'about.themeDark' },
+] as const satisfies readonly { theme: Theme | null; key: string }[];
+
 /**
  * A quiet "?" that opens a page about the project, over the sheet. It is a
  * modal dialog: the session underneath is untouched, and Esc closes it.
@@ -19,10 +26,14 @@ const LANGUAGES: { locale: Locale; name: string }[] = [
 export function About({
   onClose,
   onLocaleChange,
+  theme = null,
+  onThemeChange,
   archive,
 }: {
   onClose: () => void;
   onLocaleChange?: (locale: Locale) => void;
+  theme?: Theme | null;
+  onThemeChange?: (theme: Theme | null) => void;
   archive?: ComponentProps<typeof ArchiveSettings>;
 }) {
   const { t, locale } = useI18n();
@@ -59,15 +70,26 @@ export function About({
             <span className="mark">Undurable Words</span>
             <span className="tag">scripta volant</span>
           </h1>
-          {onLocaleChange && (
-            <div className="about-lang" role="group" aria-label={t('about.lang')}>
-              {LANGUAGES.map((l) => (
-                <button key={l.locale} type="button" lang={l.locale} aria-pressed={l.locale === locale} onClick={() => onLocaleChange(l.locale)}>
-                  {l.name}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="about-prefs">
+            {onLocaleChange && (
+              <div className="about-lang" role="group" aria-label={t('about.lang')}>
+                {LANGUAGES.map((l) => (
+                  <button key={l.locale} type="button" lang={l.locale} aria-pressed={l.locale === locale} onClick={() => onLocaleChange(l.locale)}>
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {onThemeChange && (
+              <div className="about-lang" role="group" aria-label={t('about.theme')}>
+                {THEMES.map((o) => (
+                  <button key={o.key} type="button" aria-pressed={o.theme === theme} onClick={() => onThemeChange(o.theme)}>
+                    {t(o.key)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {PARAGRAPHS.map((key) => (
             <p key={key}>{t(key)}</p>
           ))}
