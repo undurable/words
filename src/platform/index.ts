@@ -1,4 +1,4 @@
-import { classify, linkResultFrom, type ApiAnswer, type LinkResult, sendDocumentRequest, sendMessageRequest, type SendOutcome, type TelegramConfig, type TelegramRequest } from '../lib/telegram';
+import { classify, linkResultFrom, type ApiAnswer, type LinkResult, type ReadRequest, sendDocumentRequest, sendMessageRequest, type SendOutcome, type TelegramConfig, type TelegramRequest } from '../lib/telegram';
 
 /**
  * Thin seam for platform features (spec §13), so a native shell can
@@ -34,7 +34,7 @@ export interface Platform {
      * A read-only Bot API call (getMe, getUpdates) while the user links a
      * bot, only on their press. Never rejects.
      */
-    ask(request: TelegramRequest): Promise<ApiAnswer>;
+    ask(request: ReadRequest | TelegramRequest): Promise<ApiAnswer>;
   };
   /** Put text on the system clipboard. Rejects if the platform refuses. */
   copyText(text: string): Promise<void>;
@@ -115,9 +115,11 @@ export const webPlatform: Platform = {
     sendFile: (config, file, caption) => post(sendDocumentRequest(config, file, caption)),
     sendMessage: (config, text) => post(sendMessageRequest(config, text)),
     sendTest: async (config, text) => linkResultFrom(await webPlatform.channel.ask(sendMessageRequest(config, text))),
-    async ask({ url, body }) {
+    async ask(request) {
+      const body = 'body' in request ? request.body : undefined;
       try {
-        const res = await fetch(url, { method: 'POST', body, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        // A GET for reads, a FormData POST for the test message: both simple requests.
+        const res = await fetch(request.url, { method: body ? 'POST' : 'GET', body, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
         return { status: res.status, json: await res.json().catch(() => null) };
       } catch {
         return { status: 'network', json: null };

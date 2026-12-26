@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/context';
 import {
   botFrom,
   chatsFrom,
+  descriptionFrom,
   getMeRequest,
   getUpdatesRequest,
   normalizeConfig,
@@ -43,6 +44,14 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
   const [busy, setBusy] = useState<'check' | 'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
+  /** A failed read: offline, an unknown token, or Telegram's own words. */
+  const refused = (answer: ApiAnswer) => {
+    if (passing(answer)) return t('archive.offline');
+    if (answer.status === 401 || answer.status === 404) return t('archive.badToken');
+    const detail = descriptionFrom(answer.json);
+    return detail ? `${t('archive.refused')} (Telegram: “${detail}”)` : `${t('archive.refused')} (${answer.status})`;
+  };
+
   const reset = () => {
     setToken('');
     setBot(null);
@@ -55,7 +64,7 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
     e.preventDefault();
     const tk = token.trim();
     if (!validToken(tk)) {
-      setMsg(t('archive.badToken'));
+      setMsg(t('archive.badFormat'));
       return;
     }
     setBusy('check');
@@ -64,7 +73,7 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
     setBusy(null);
     const name = answer.status === 200 ? botFrom(answer.json) : null;
     if (name) setBot(name);
-    else setMsg(t(passing(answer) ? 'archive.offline' : 'archive.badToken'));
+    else setMsg(refused(answer));
   };
 
   const find = async () => {
@@ -78,7 +87,7 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
       setChosen(found[0]?.id ?? '');
       if (found.length === 0) setMsg(t('archive.noChat'));
     } else if (answer.status === 409) setMsg(t('archive.webhook'));
-    else setMsg(t(passing(answer) ? 'archive.offline' : 'archive.badToken'));
+    else setMsg(refused(answer));
   };
 
   const link = async (chatId: string, chatName?: string) => {
@@ -204,6 +213,14 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
           </details>
         </>
       )}
+      <details className="archive-manual archive-trust">
+        <summary>{t('archive.trust')}</summary>
+        {(['archive.trust.1', 'archive.trust.2', 'archive.trust.3', 'archive.trust.4', 'archive.trust.5'] as const).map((key) => (
+          <p key={key} className="steps">
+            {t(key)}
+          </p>
+        ))}
+      </details>
       {pending > 0 && <p className="steps">{t(pending === 1 ? 'archive.pending.one' : 'archive.pending.other', { n: pending })}</p>}
       <p role="status" aria-live="polite" className="note">
         {msg}

@@ -180,3 +180,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .archive-manual summary { cursor: pointer; color: var(--mute); font-size: 0.95rem; min-height: 44px; display: flex; align-items: center; }
 .archive-manual summary:hover { color: var(--ink); }
 .archive-manual form { margin-top: 6px; }
+.archive-trust p + p, .archive-trust summary + p { margin-top: 10px; }

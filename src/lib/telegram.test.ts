@@ -9,6 +9,10 @@ describe('validation', () => {
     expect(validToken('123456789')).toBe(false);
     expect(validToken('abc:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw')).toBe(false);
     expect(validToken('123456789:short')).toBe(false);
+    // Pasted with a line break, or copied from a Bot API URL.
+    expect(validToken('123456789:AAHdqTcvCH1vGWJx\nfSeofSAs0K5PALDsaw')).toBe(true);
+    expect(validToken('bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw')).toBe(true);
+    expect(getMeRequest('bot123456789:AAHdq TcvCH1vGWJxfSeofSAs0K5PALDsaw').url).toBe('https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/getMe');
   });
   it('accepts numeric and @name chat ids', () => {
     expect(validChatId('-1001234567890')).toBe(true);
@@ -58,10 +62,10 @@ describe('captionFor', () => {
 describe('finding the chat', () => {
   it('builds getMe and getUpdates without marking updates as read', () => {
     expect(getMeRequest(config.token).url).toBe('https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/getMe');
-    const { url, body } = getUpdatesRequest(config.token);
-    expect(url.endsWith('/getUpdates')).toBe(true);
-    expect(body.get('offset')).toBeNull();
-    expect(JSON.parse(body.get('allowed_updates') as string)).toContain('channel_post');
+    const url = new URL(getUpdatesRequest(config.token).url);
+    expect(url.pathname.endsWith('/getUpdates')).toBe(true);
+    expect(url.searchParams.get('offset')).toBeNull();
+    expect(JSON.parse(url.searchParams.get('allowed_updates') as string)).toContain('channel_post');
   });
   it('reads the bot name', () => {
     expect(botFrom({ ok: true, result: { id: 1, is_bot: true, username: 'mio_archivio_bot' } })).toBe('mio_archivio_bot');

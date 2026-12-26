@@ -1,0 +1,8 @@
+# Served by Cloudflare with every file (dist/_headers) and, through
+# vite.config.ts, by `vite preview`, so the e2e suite runs under the same rules.
+# connect-src is the promise made on the about page, enforced by the browser:
+# the app can reach its own origin and api.telegram.org, and nothing else.
+/*
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.telegram.org; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff

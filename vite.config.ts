@@ -1,6 +1,17 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+
+/** The headers in public/_headers (Cloudflare's format), for `vite preview`. */
+function productionHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const line of readFileSync(new URL('./public/_headers', import.meta.url), 'utf8').split('\n')) {
+    const m = /^\s+([A-Za-z-]+):\s*(.+)$/.exec(line);
+    if (m) headers[m[1]] = m[2].trim();
+  }
+  return headers;
+}
 
 export default defineConfig({
   plugins: [
@@ -37,6 +48,8 @@ export default defineConfig({
       },
     }),
   ],
+  // Not for `vite dev`: its hot reload injects inline styles the policy forbids.
+  preview: { headers: productionHeaders() },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',

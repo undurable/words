@@ -13,9 +13,17 @@ export type SendOutcome = 'sent' | 'retry' | 'config';
 
 const API = 'https://api.telegram.org';
 
+/**
+ * A pasted token, cleaned: no whitespace anywhere (copies from a phone can
+ * break the line) and no `bot` left in front from a Bot API URL.
+ */
+export function cleanToken(token: string): string {
+  return token.replace(/\s+/g, '').replace(/^bot(?=\d)/, '');
+}
+
 /** Bot tokens look like `123456789:AA…` (35 characters after the colon). */
 export function validToken(token: string): boolean {
-  return /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(token.trim());
+  return /^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(cleanToken(token));
 }
 
 /** A numeric chat id (channels and groups are negative) or a public `@name`. */
@@ -24,13 +32,16 @@ export function validChatId(chatId: string): boolean {
 }
 
 export function normalizeConfig(config: TelegramConfig): TelegramConfig {
-  const next: TelegramConfig = { token: config.token.trim(), chatId: config.chatId.trim() };
+  const next: TelegramConfig = { token: cleanToken(config.token), chatId: config.chatId.trim() };
   const name = config.chatName?.trim();
   if (name) next.chatName = name;
   return next;
 }
 
 export type TelegramRequest = { url: string; body: FormData };
+
+/** A read-only call: a plain GET, parameters in the query (never the text). */
+export type ReadRequest = { url: string };
 
 /** What a read-only call returned: the HTTP status (or no network) and the JSON. */
 export type ApiAnswer = { status: number | 'network'; json: unknown };
@@ -76,19 +87,23 @@ export function captionFor(content: string): string {
 }
 
 /** Checks a token before linking: who the bot is. */
-export function getMeRequest(token: string): TelegramRequest {
-  return { url: `${API}/bot${token.trim()}/getMe`, body: new FormData() };
+export function getMeRequest(token: string): ReadRequest {
+  return { url: `${API}/bot${cleanToken(token)}/getMe` };
 }
 
 /**
  * The messages the bot has received (kept by Telegram for 24 hours), to find
  * the chat the user just wrote from. No offset: nothing is marked as read.
  */
-export function getUpdatesRequest(token: string): TelegramRequest {
-  const body = new FormData();
-  body.append('timeout', '0');
-  body.append('allowed_updates', JSON.stringify(['message', 'edited_message', 'channel_post', 'my_chat_member']));
-  return { url: `${API}/bot${token.trim()}/getUpdates`, body };
+export function getUpdatesRequest(token: string): ReadRequest {
+  const query = new URLSearchParams({ timeout: '0', allowed_updates: JSON.stringify(['message', 'edited_message', 'channel_post', 'my_chat_member']) });
+  return { url: `${API}/bot${cleanToken(token)}/getUpdates?${query}` };
+}
+
+/** Telegram's own words when it refuses a call, if it gave any. */
+export function descriptionFrom(json: unknown): string | undefined {
+  const raw = (json as { description?: unknown } | null)?.description;
+  return typeof raw === 'string' && raw ? raw : undefined;
 }
 
 /** The bot's public user name, from a getMe answer; null if absent. */
