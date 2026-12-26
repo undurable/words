@@ -164,3 +164,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .about-lang button + button { margin-left: 0; }
 .about-lang button:hover { color: var(--ink); }
 .about-lang button[aria-pressed='true'] { color: var(--ink); font-weight: 500; }
+
+/* Linking Telegram: numbered steps, found chats, the manual fallback. */
+.archive-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 14px; color: var(--mute); font-size: 1rem; line-height: 1.45; font-weight: 300; }
+.archive-steps li { padding-left: 4px; }
+.archive-steps li > :is(form, fieldset, .row, a, .aside) { margin-top: 10px; }
+.archive-steps li::marker { color: var(--ink); }
+.archive-steps .found { color: var(--ink); }
+.archive-steps .aside { display: block; }
+.archive-steps a.btn { text-decoration: none; display: flex; width: fit-content; }
+.archive fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.archive legend { padding: 0; margin-bottom: 4px; color: var(--ink); }
+.archive label.choice { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); font-size: 1rem; }
+.archive label.choice input { min-height: 0; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--ink); }
+.archive-manual summary { cursor: pointer; color: var(--mute); font-size: 0.95rem; min-height: 44px; display: flex; align-items: center; }
+.archive-manual summary:hover { color: var(--ink); }
+.archive-manual form { margin-top: 6px; }

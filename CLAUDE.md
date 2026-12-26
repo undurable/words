@@ -34,7 +34,7 @@ There is no linter yet. The service worker exists only in production builds (`vi
 
 ## What the app is
 
-Undurable Words (subtitle *scripta volant*) is a local-first, offline PWA for writing. Its only job is to get the user from opening the app to typing in seconds. It has no backend, no accounts, no telemetry, no AI, and makes no network requests after the first load, except to `api.telegram.org` once the user has linked a bot (M5, opt-in).
+Undurable Words (subtitle *scripta volant*) is a local-first, offline PWA for writing. Its only job is to get the user from opening the app to typing in seconds. It has no backend, no accounts, no telemetry, no AI, and makes no network requests after the first load, except to `api.telegram.org` once the user has linked a bot (M5, opt-in), and the read-only calls (`getMe`, `getUpdates`) the user's own presses make while linking one.
 
 ## Invariants that shape the architecture
 

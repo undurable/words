@@ -112,9 +112,9 @@ function Flow({
     : undefined;
 
   const onLinkArchive = async (config: TelegramConfig) => {
-    const outcome = await platform.channel.sendMessage(config, t('archive.hello'));
-    if (outcome === 'sent') update((p) => ({ ...p, settings: { ...p.settings, telegram: config } }));
-    return outcome;
+    const result = await platform.channel.sendTest(config, t('archive.hello'));
+    if (result.outcome === 'sent') update((p) => ({ ...p, settings: { ...p.settings, telegram: config } }));
+    return result;
   };
 
   /** "Flusso di coscienza": the text goes as it was at time-up, without closing lines. */

@@ -12,7 +12,7 @@ export type Settings = {
   /** Chosen on the about page; absent: follow `prefers-color-scheme`. */
   theme?: Theme;
   /** M5, opt-in: a Telegram bot that archives sessions. Stays on this device. */
-  telegram?: { token: string; chatId: string };
+  telegram?: { token: string; chatId: string; chatName?: string };
   /** M5: "Flusso di coscienza" sessions (no deleting, sent at time-up), when a bot is linked. */
   getto?: boolean;
 };

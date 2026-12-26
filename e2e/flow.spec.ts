@@ -433,6 +433,7 @@ async function linkTelegram(page: Page) {
   await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByLabel('Token del bot').fill(TOKEN);
+  await page.getByText('Preferisci scrivere la chat a mano?').click();
   await page.getByLabel(/Chat o canale/).fill('-1001234567890');
   await page.getByRole('button', { name: 'Collega' }).click();
   await expect(page.getByText('Collegato a -1001234567890.', { exact: false })).toBeVisible();
@@ -487,6 +488,62 @@ test('M5: offline, the session waits in the outbox and goes when back online', a
   expect(docs[0]).toContain('Una frase da non perdere.');
 });
 
+test('M5: the app finds the chat by itself once the user writes to the bot', async ({ page }) => {
+  const calls: string[] = [];
+  let written = false;
+  await page.route('https://api.telegram.org/**', async (route) => {
+    const url = route.request().url();
+    calls.push(url.slice(url.lastIndexOf('/') + 1));
+    const result = url.endsWith('/getMe')
+      ? { id: 1, is_bot: true, username: 'mio_archivio_bot' }
+      : url.endsWith('/getUpdates')
+        ? written
+          ? [
+              { update_id: 1, message: { chat: { id: 42, type: 'private', first_name: 'Ada' } } },
+              { update_id: 2, channel_post: { chat: { id: -1001234567890, type: 'channel', title: 'Archivio' } } },
+            ]
+          : []
+        : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }), headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await tools(page);
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await expect(page.getByText(/scrivigli \/newbot/)).toBeVisible();
+  await page.getByLabel('Token del bot').fill(TOKEN);
+  await page.getByRole('button', { name: 'Avanti' }).click();
+  await expect(page.getByText('Bot trovato: @mio_archivio_bot.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Apri @mio_archivio_bot su Telegram' })).toHaveAttribute('href', 'https://t.me/mio_archivio_bot');
+
+  // Nothing written yet: the app says what to do.
+  await page.getByRole('button', { name: 'Cerca la chat' }).click();
+  await expect(page.getByText(/Non vedo ancora messaggi/)).toBeVisible();
+
+  written = true;
+  await page.getByRole('button', { name: 'Cerca la chat' }).click();
+  await expect(page.getByRole('radio', { name: 'Archivio · canale' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Ada · chat con il bot' }).check();
+  await page.getByRole('button', { name: 'Collega' }).click();
+  await expect(page.getByText('Collegato a Ada.', { exact: false })).toBeVisible();
+  expect(calls).toEqual(['getMe', 'getUpdates', 'getUpdates', 'sendMessage']);
+  const { state } = (await readStore(page)) as { state: { settings: { telegram?: { chatId: string; chatName?: string } } } };
+  expect(state.settings.telegram).toMatchObject({ chatId: '42', chatName: 'Ada' });
+});
+
+test('M5: a refused test message says what to fix', async ({ page }) => {
+  await page.route('https://api.telegram.org/**', (route) =>
+    route.fulfill({ status: 400, contentType: 'application/json', body: '{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}', headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.goto('/');
+  await tools(page);
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await page.getByLabel('Token del bot').fill(TOKEN);
+  await page.getByText('Preferisci scrivere la chat a mano?').click();
+  await page.getByLabel(/Chat o canale/).fill('@mio_nome');
+  await page.getByRole('button', { name: 'Collega' }).click();
+  await expect(page.getByText(/Telegram non trova questa chat/)).toBeVisible();
+});
+
 test('M5: a refused token is not linked', async ({ page }) => {
   await page.route('https://api.telegram.org/**', (route) =>
     route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false}', headers: { 'access-control-allow-origin': '*' } }),
@@ -495,9 +552,10 @@ test('M5: a refused token is not linked', async ({ page }) => {
   await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
   await page.getByLabel('Token del bot').fill(TOKEN);
+  await page.getByText('Preferisci scrivere la chat a mano?').click();
   await page.getByLabel(/Chat o canale/).fill('@mio_archivio');
   await page.getByRole('button', { name: 'Collega' }).click();
-  await expect(page.getByText(/Telegram non ha accettato/)).toBeVisible();
+  await expect(page.getByText(/Telegram non riconosce questo token/)).toBeVisible();
   const { state } = (await readStore(page)) as { state?: { settings: { telegram?: unknown } } };
   expect(state?.settings.telegram).toBeUndefined();
 });
