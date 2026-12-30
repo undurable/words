@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSessionFile, firstWordsSlug, sessionFileName, withFirstWords } from './sessionFile';
+import { asPlainText, buildSessionFile, firstWordsSlug, sessionFileName, withFirstWords } from './sessionFile';
 
 const startedAt = new Date(2026, 11, 20, 7, 5).getTime(); // local time
 
@@ -53,5 +53,12 @@ describe('withFirstWords', () => {
 
   it('keeps the plain name when the text has no words', () => {
     expect(withFirstWords(buildSessionFile({ startedAt, text: '…' })).name).toBe('undurable-words-2026-12-20-0705.md');
+  });
+});
+
+describe('asPlainText', () => {
+  it('changes the extension and the type, never the content', () => {
+    const file = buildSessionFile({ startedAt, text: 'Un **testo**.' });
+    expect(asPlainText(file)).toEqual({ name: 'undurable-words-2026-12-20-0705.txt', content: file.content, type: 'text/plain;charset=utf-8' });
   });
 });

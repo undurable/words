@@ -60,3 +60,12 @@ export function withFirstWords(file: SessionFile): SessionFile {
   const slug = firstWordsSlug(text);
   return slug ? { ...file, name: file.name.replace(/\.md$/, `-${slug}.md`) } : file;
 }
+
+/**
+ * The same file for the system share sheet, as `.txt`: Chromium shares only
+ * the file types on its own list, which has no `.md`, and rejects the share
+ * even though `canShare` says yes.
+ */
+export function asPlainText(file: SessionFile): SessionFile {
+  return { ...file, name: file.name.replace(/\.md$/, '.txt'), type: 'text/plain;charset=utf-8' };
+}

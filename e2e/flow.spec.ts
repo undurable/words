@@ -349,7 +349,7 @@ test('7. End downloads the .md and copies the text, without network', async ({ p
   expect(requests.filter((u) => !u.startsWith('blob:'))).toEqual([]);
 });
 
-test('"Invia" hands the .md to the system share sheet, without network', async ({ page }) => {
+test('"Invia" hands a .txt to the system share sheet, without network', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { shared: { name: string; text: string }[] };
     w.shared = [];
@@ -357,6 +357,8 @@ test('"Invia" hands the .md to the system share sheet, without network', async (
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: async (data: ShareData) => {
+        // As Chrome does: `.md` is not on its list, whatever canShare says.
+        if (data.files?.some((f) => !f.name.endsWith('.txt') || f.type !== 'text/plain')) throw new DOMException('Permission denied', 'NotAllowedError');
         for (const f of data.files ?? []) w.shared.push({ name: f.name, text: await f.text() });
       },
     });
@@ -369,7 +371,7 @@ test('"Invia" hands the .md to the system share sheet, without network', async (
   await expect(page.getByRole('button', { name: 'Inviato' })).toBeVisible();
   const shared = await page.evaluate(() => (window as unknown as { shared: { name: string; text: string }[] }).shared);
   expect(shared).toHaveLength(1);
-  expect(shared[0].name).toMatch(/^undurable-words-.*\.md$/);
+  expect(shared[0].name).toMatch(/^undurable-words-.*\.txt$/);
   expect(shared[0].text).toContain('Prima frase.\nSeconda frase.');
   expect(requests).toEqual([]);
 });

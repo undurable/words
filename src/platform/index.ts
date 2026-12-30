@@ -17,7 +17,8 @@ export interface Platform {
   canShare(): boolean;
   /**
    * Hand the session to the system share sheet (Telegram, mail, notes...).
-   * Sends the `.md` as a file when the platform takes files, else as text.
+   * Sends it as a file when the platform takes files, else as text. The file
+   * must be of a type browsers share: `.txt` is, `.md` is not (`asPlainText`).
    * The app itself makes no network request. Needs a user gesture.
    */
   share(file: { name: string; content: string; type: string }, title: string): Promise<'shared' | 'cancelled' | 'failed'>;
