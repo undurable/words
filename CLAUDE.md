@@ -15,6 +15,7 @@ Node comes from nvm (`nvm use 26`; it is not on the default PATH).
 - `npm run typecheck`, `npm run build` (typecheck + production build to `dist/`).
 
 - `npm run test:e2e`: Playwright suite in `e2e/` (spec §12 plus install and migration). It builds and serves the production bundle on port 4173, so the service worker is real, and uses the system Chrome (`channel: 'chrome'`). One test: `npx playwright test -g "offline"`.
+- GitHub Actions (`.github/workflows/test.yml`) runs typecheck, unit tests and the Playwright suite on every push. Cloudflare deploys separately and does not wait for it.
 - `node scripts/icons.mjs`: re-renders the PNG icons from `public/icons/icon.svg`.
 
 There is no linter yet. The service worker exists only in production builds (`vite-plugin-pwa`, no skipWaiting: a new version applies on the next launch).
