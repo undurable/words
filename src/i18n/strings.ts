@@ -109,6 +109,7 @@ const it = {
   'archive.sent': 'Inviato a Telegram',
   'archive.queued': 'Partirà appena torni online',
   'archive.config': 'Telegram rifiuta: ricollega il bot dal «?» sul foglio',
+  'archive.failed': 'Non riuscito: riprova',
   'getto.label': 'Flusso di coscienza',
   'getto.help': 'niente cancellazioni o correzioni, si può solo scrivere e allo scadere del tempo il testo parte da solo per Telegram',
   'toast.getto': 'Flusso di coscienza: si va solo avanti.',
@@ -116,6 +117,7 @@ const it = {
   'end.archived.sent': 'Il testo è partito per Telegram.',
   'end.archived.queued': 'Il testo partirà per Telegram appena torni online.',
   'end.archived.config': 'Telegram ha rifiutato il testo: ricollega il bot dal «?» sul foglio. Intanto il testo aspetta qui.',
+  'end.archived.failed': 'Non sono riuscito a mettere il testo in coda per Telegram. Riprova, oppure copialo o scaricalo prima di uscire.',
   'dev.note': 'Build di sviluppo. Quello che scrivi resta solo in questo browser.',
   'dev.reset': 'Azzera',
 } as const;
@@ -230,6 +232,7 @@ const en: Record<StringKey, string> = {
   'archive.sent': 'Sent to Telegram',
   'archive.queued': 'It will go once you’re online',
   'archive.config': 'Telegram refuses: link the bot again from the “?” on the sheet',
+  'archive.failed': 'It didn’t work: try again',
   'getto.label': 'Stream of consciousness',
   'getto.help': 'no deleting or correcting, you can only write, and when time is up the text goes to Telegram by itself',
   'toast.getto': 'Stream of consciousness: forward only.',
@@ -237,6 +240,7 @@ const en: Record<StringKey, string> = {
   'end.archived.sent': 'The text went to Telegram.',
   'end.archived.queued': 'The text will go to Telegram once you’re online.',
   'end.archived.config': 'Telegram refused the text: link the bot again from the “?” on the sheet. Meanwhile the text waits here.',
+  'end.archived.failed': 'I couldn’t queue the text for Telegram. Try again, or copy or download it before you leave.',
   'dev.note': 'Development build. What you write stays in this browser only.',
   'dev.reset': 'Reset',
 };

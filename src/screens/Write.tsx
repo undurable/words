@@ -530,6 +530,8 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
 
   const finish = () => {
     if (firstAt.current === null) return;
+    // Sent by itself: the draft holds the whole text until the outbox does.
+    if (getto) saveDraft();
     onFinish({ text: latest.current, startedAt: firstAt.current, finishedAt: Date.now(), ...(getto ? { getto: true } : {}) });
   };
 

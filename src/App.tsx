@@ -106,7 +106,17 @@ function Flow({
   const onArchive = telegram
     ? async (file: SessionFile) => {
         const { result, pending: left } = await archiveSession(telegram, file);
-        setPending(left);
+        if (left !== undefined) setPending(left);
+        return result;
+      }
+    : undefined;
+
+  /** On End: a send that works after the automatic one failed also closes the draft. */
+  const onArchiveAtEnd = telegram
+    ? async (file: SessionFile) => {
+        const { result, pending: left } = await archiveSession(telegram, file, session?.id);
+        if (left !== undefined) setPending(left);
+        setSession((cur) => (cur && cur.id === session?.id && cur.archived === 'failed' ? { ...cur, archived: result } : cur));
         return result;
       }
     : undefined;
@@ -117,12 +127,15 @@ function Flow({
     return result;
   };
 
-  /** "Flusso di coscienza": the text goes as it was at time-up, without closing lines. */
+  /**
+   * "Flusso di coscienza": the text goes as it was at time-up, without closing
+   * lines. The draft is deleted together with the queueing, not before.
+   */
   const autoArchive = (s: Pick<Session, 'id' | 'startedAt' | 'text'>) => {
     if (!telegram || !s.text.trim()) return undefined;
     const file = buildSessionFile({ startedAt: s.startedAt, text: s.text });
-    void archiveSession(telegram, file).then(({ result, pending: left }) => {
-      setPending(left);
+    void archiveSession(telegram, file, s.id).then(({ result, pending: left }) => {
+      if (left !== undefined) setPending(left);
       setSession((cur) => (cur && cur.id === s.id ? { ...cur, archived: result } : cur));
     });
     return 'sending' as const;
@@ -131,19 +144,22 @@ function Flow({
   const onUnlinkArchive = () => update((p) => ({ ...p, settings: { ...p.settings, telegram: undefined } }));
 
   const begin = () => {
+    // End said the text could not be queued: leaving deletes it, as always.
+    if (session?.archived === 'failed') void storage.deleteDraft().catch(() => {});
     setSession(null);
     setSessionId(crypto.randomUUID());
     setScreen('write');
   };
 
-  /** Opens End. Nothing of the text is stored: the draft goes now. */
+  /** Opens End. The draft goes now, or once the text is in the outbox. */
   const close = (s: Session) => {
-    setSession({ ...s, archived: s.getto ? autoArchive(s) : undefined });
+    const archived = s.getto ? autoArchive(s) : undefined;
+    setSession({ ...s, archived });
     if (!persisted.flags.persistRequested) {
       void platform.persistStorage();
       update((p) => ({ ...p, flags: { ...p.flags, persistRequested: true } }));
     }
-    void storage.deleteDraft().catch(() => {});
+    if (!archived) void storage.deleteDraft().catch(() => {});
     setScreen('end');
   };
 
@@ -208,7 +224,7 @@ function Flow({
           stats={statsLine(t, locale, countWords(session.text), Math.max(1, Math.round((session.finishedAt - session.startedAt) / 1000)))}
           file={buildSessionFile({ startedAt: session.startedAt, text: session.text })}
           onDone={begin}
-          onArchive={onArchive}
+          onArchive={onArchiveAtEnd}
           archived={session.archived}
         />
       )}

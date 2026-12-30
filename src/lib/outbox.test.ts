@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flush, isOutboxItem, type OutboxItem } from './outbox';
+import { flush, isOutboxItem, settle, type OutboxItem } from './outbox';
 import type { SendOutcome } from './telegram';
 
 const item = (id: string, createdAt: number): OutboxItem => ({
@@ -38,6 +38,14 @@ describe('flush', () => {
     });
     expect(thrown.blocked).toBe('retry');
     expect(thrown.remaining).toHaveLength(1);
+  });
+});
+
+describe('settle', () => {
+  it('drops what was sent, counts attempts and keeps items queued meanwhile', () => {
+    const [a, b, c] = [item('a', 1), item('b', 2), item('c', 3)];
+    expect(settle([a, b, c], [a, b], [{ ...b, attempts: 1 }])).toEqual([{ ...b, attempts: 1 }, c]);
+    expect(settle([a, c], [a], [])).toEqual([c]);
   });
 });
 
