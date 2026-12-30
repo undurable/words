@@ -214,6 +214,14 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
         </>
       )}
       <details className="archive-manual archive-trust">
+        <summary>{t('archive.devices')}</summary>
+        {(['archive.devices.1', 'archive.devices.2', 'archive.devices.3'] as const).map((key) => (
+          <p key={key} className="steps">
+            {t(key)}
+          </p>
+        ))}
+      </details>
+      <details className="archive-manual archive-trust">
         <summary>{t('archive.trust')}</summary>
         {(['archive.trust.1', 'archive.trust.2', 'archive.trust.3', 'archive.trust.4', 'archive.trust.5'] as const).map((key) => (
           <p key={key} className="steps">
