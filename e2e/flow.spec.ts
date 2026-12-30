@@ -457,7 +457,7 @@ test('M5: a linked Telegram bot receives the session as a .md document', async (
   const doc = calls[1];
   expect(doc.url).toBe(`https://api.telegram.org/bot${TOKEN}/sendDocument`);
   expect(doc.body).toContain('-1001234567890');
-  expect(doc.body).toMatch(/filename="undurable-words-.*\.md"/);
+  expect(doc.body).toMatch(/filename="undurable-words-\d{4}-\d{2}-\d{2}-\d{4}-prima-frase-seconda-frase\.md"/);
   expect(doc.body).toContain('Prima frase.\nSeconda frase.');
   expect(Object.keys(await readStore(page))).not.toContain('outbox');
 });

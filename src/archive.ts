@@ -4,7 +4,7 @@
  * loses it. Flushes run one at a time.
  */
 import { flush, type FlushResult } from './lib/outbox';
-import type { SessionFile } from './lib/sessionFile';
+import { withFirstWords, type SessionFile } from './lib/sessionFile';
 import { captionFor, type TelegramConfig } from './lib/telegram';
 import { platform } from './platform';
 import * as storage from './storage';
@@ -36,7 +36,7 @@ export function flushArchive(config: TelegramConfig | undefined): Promise<number
 export function archiveSession(config: TelegramConfig, file: SessionFile): Promise<{ result: ArchiveResult; pending: number }> {
   return serial(async () => {
     const id = crypto.randomUUID();
-    await storage.saveOutbox([...(await storage.loadOutbox()), { id, file, createdAt: Date.now(), attempts: 0 }]);
+    await storage.saveOutbox([...(await storage.loadOutbox()), { id, file: withFirstWords(file), createdAt: Date.now(), attempts: 0 }]);
     const { remaining, blocked } = await flushNow(config);
     const pending = remaining.length;
     if (!remaining.some((i) => i.id === id)) return { result: 'sent' as const, pending };
