@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSessionFile, sessionFileName } from './sessionFile';
+import { buildSessionFile, firstWordsSlug, sessionFileName, withFirstWords } from './sessionFile';
 
 const startedAt = new Date(2026, 11, 20, 7, 5).getTime(); // local time
 
@@ -26,5 +26,32 @@ describe('buildSessionFile', () => {
     const file = buildSessionFile({ ...base, text: 'uno\r\ndue\rtre' });
     expect(file.content).toContain('uno\ndue\ntre');
     expect(file.content).not.toContain('\r');
+  });
+});
+
+describe('firstWordsSlug', () => {
+  it('takes the first six words, without Markdown or punctuation', () => {
+    expect(firstWordsSlug('## Il **mare**, di sera\n\n- è blu e calmo')).toBe('il-mare-di-sera-è-blu');
+    expect(firstWordsSlug("Perché l'ho scritto?")).toBe('perché-l-ho-scritto');
+  });
+
+  it('stays within 32 characters, on whole words', () => {
+    expect(firstWordsSlug('Improvvisamente qualcuno attraversò')).toBe('improvvisamente-qualcuno');
+    expect(firstWordsSlug('a'.repeat(50))).toBe('a'.repeat(32));
+  });
+
+  it('is empty when there are no words', () => {
+    expect(firstWordsSlug(' … — *** ')).toBe('');
+  });
+});
+
+describe('withFirstWords', () => {
+  it('adds the words of the text, not of the heading, and keeps the content', () => {
+    const file = buildSessionFile({ startedAt, text: 'Il biglietto.' });
+    expect(withFirstWords(file)).toEqual({ ...file, name: 'undurable-words-2026-12-20-0705-il-biglietto.md' });
+  });
+
+  it('keeps the plain name when the text has no words', () => {
+    expect(withFirstWords(buildSessionFile({ startedAt, text: '…' })).name).toBe('undurable-words-2026-12-20-0705.md');
   });
 });
