@@ -94,6 +94,8 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   const duration = getto && defaultDurationSec === 0 ? GETTO_FALLBACK_SEC : defaultDurationSec;
   /** "Flusso di coscienza": the text that can no longer be deleted. */
   const guard = useRef(initialGuard());
+  /** An opened text taken off the sheet by "Flusso di coscienza", until the first keystroke. */
+  const setAside = useRef<string | null>(null);
 
   // Latest values for the native listeners below, which are bound once.
   const live = useRef({ run, duration, t, getto });
@@ -161,6 +163,33 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
       if (live.current.getto && platform.fullscreen.supported() && !platform.fullscreen.active()) void platform.fullscreen.toggle();
     }
   };
+  /** Replaces the whole sheet before the first keystroke; the clock keeps waiting. */
+  const setSheet = (value: string) => {
+    const el = ta.current;
+    if (!el) return;
+    el.value = value;
+    el.setSelectionRange(value.length, value.length);
+    latest.current = value;
+    guard.current = initialGuard(value);
+    setText(value);
+    setCursor({ start: value.length, end: value.length, focus: value.length });
+  };
+
+  // "Flusso di coscienza" holds typed text only (spec §5): an opened text leaves
+  // the sheet, and returns if the mode goes off before the first keystroke.
+  // Bound to the mode, not to its button: linking a bot can turn it on too.
+  useLayoutEffect(() => {
+    if (live.current.run !== null) return;
+    if (getto && latest.current !== '') {
+      setAside.current = latest.current;
+      setSheet('');
+      say('toast.blankSheet');
+    } else if (!getto && setAside.current !== null) {
+      setSheet(setAside.current);
+      setAside.current = null;
+    }
+  }, [getto]);
+
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
@@ -558,8 +587,7 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   const openText = async () => {
     const file = await platform.openTextFile(IMPORT_ACCEPT);
     focusPage();
-    const el = ta.current;
-    if (!file || !el || live.current.run !== null) return;
+    if (!file) return;
     if (file.size > IMPORT_MAX_BYTES) return say('toast.importTooBig');
     let value: string;
     try {
@@ -568,12 +596,9 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
       return say('toast.importFailed');
     }
     if (value.includes('\u0000')) return say('toast.importFailed');
-    el.value = value;
-    el.setSelectionRange(value.length, value.length);
-    latest.current = value;
-    guard.current = initialGuard(value);
-    setText(value);
-    setCursor({ start: value.length, end: value.length, focus: value.length });
+    // Writing, or "Flusso di coscienza", may have started while the file was read.
+    if (live.current.run !== null || live.current.getto) return;
+    setSheet(value);
     setTools(false);
   };
 
