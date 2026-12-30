@@ -1,8 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- The time line wearing away above a blinking caret. Everything sits
-       inside the central 60%, so the same art works as a maskable icon. -->
-  <rect width="512" height="512" fill="#E7ECED"/>
-  <rect x="128" y="176" width="208" height="14" fill="#C23B22"/>
-  <rect x="128" y="176" width="256" height="14" fill="#C23B22" opacity="0.25"/>
-  <rect x="128" y="236" width="12" height="104" fill="#15252C"/>
+  <!-- A pointed W, two Vs, drawn like the Undurable mark: thick stroke, tops
+       cut flat (the legs run past the top line and are clipped there),
+       fading out downward to the tips. Everything sits inside the central
+       60%, so the same art works as a maskable icon. -->
+  <defs>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="146" x2="0" y2="366">
+      <stop offset=".2" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="top"><rect y="146" width="512" height="366"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="#0E1518"/>
+  <path d="M126.19 106L198 314L256 146L314 314L385.81 106" fill="none" stroke="url(#fade)" stroke-width="34" stroke-miterlimit="10" clip-path="url(#top)"/>
 </svg>
