@@ -85,7 +85,7 @@ test('the "?" opens the about page over the sheet and closes back onto it', asyn
   await page.goto('/');
   await tools(page);
   await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
-  const about = page.getByRole('dialog', { name: 'Undurable Words scripta volant' });
+  const about = page.getByRole('dialog', { name: 'Undurable Words' });
   await expect(about).toBeVisible();
   await expect(about).toContainText('Qui si viene a scrivere e basta.');
   await about.getByRole('button', { name: 'English' }).click();

@@ -190,7 +190,6 @@ function Flow({
       {screen !== 'write' && (
         <header className="top">
           <span className="mark">Undurable Words</span>
-          <span className="tag">scripta volant</span>
         </header>
       )}
       {screen === 'recover' && <Recover onClose={onRecoverClose} />}

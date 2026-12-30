@@ -1,7 +1,5 @@
 # Undurable Words
 
-*Scripta volant.*
-
 A writing room for short sessions with no distractions. It opens on a blank sheet, the clock starts with the first letter, and older words fade so that you stay on the next sentence. When you finish, you take the text with you or let it go: the app keeps no copy.
 
 Live at [words.undurable.com](https://words.undurable.com). The interface is in Italian (default) and English.
