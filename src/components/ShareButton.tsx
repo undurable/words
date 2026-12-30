@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import type { StringKey } from '../i18n/strings';
-import type { SessionFile } from '../lib/sessionFile';
+import { asPlainText, type SessionFile } from '../lib/sessionFile';
 import { platform } from '../platform';
 
 const FEEDBACK_MS = 2000;
@@ -21,7 +21,7 @@ export function ShareButton({ file, label, onDone }: { file: () => SessionFile |
   const share = async () => {
     const f = file();
     if (!f) return;
-    const result = await platform.share(f, 'Undurable Words');
+    const result = await platform.share(asPlainText(f), 'Undurable Words');
     onDone?.();
     if (result === 'cancelled') return;
     setState(result);

@@ -313,7 +313,7 @@ test('5. End offers only copy, download and send; the next session opens blank',
   await page.goto('/');
   await throughToEnd(page, 'Prima frase. Seconda frase.');
   const end = page.getByRole('region', { name: 'Fine sessione' });
-  // No Web Share in this browser: no "Invia".
+  // No Web Share in this browser: no "Condividi".
   await expect(end.getByRole('button')).toHaveText([/Scarica il testo/, 'Copia il testo', /Fatto|Simula domani/]);
   await expect(page.getByRole('complementary')).toHaveCount(0);
 
@@ -349,7 +349,7 @@ test('7. End downloads the .md and copies the text, without network', async ({ p
   expect(requests.filter((u) => !u.startsWith('blob:'))).toEqual([]);
 });
 
-test('"Invia" hands the .md to the system share sheet, without network', async ({ page }) => {
+test('"Condividi" hands a .txt to the system share sheet, without network', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { shared: { name: string; text: string }[] };
     w.shared = [];
@@ -357,6 +357,8 @@ test('"Invia" hands the .md to the system share sheet, without network', async (
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: async (data: ShareData) => {
+        // As Chrome does: `.md` is not on its list, whatever canShare says.
+        if (data.files?.some((f) => !f.name.endsWith('.txt') || f.type !== 'text/plain')) throw new DOMException('Permission denied', 'NotAllowedError');
         for (const f of data.files ?? []) w.shared.push({ name: f.name, text: await f.text() });
       },
     });
@@ -365,11 +367,11 @@ test('"Invia" hands the .md to the system share sheet, without network', async (
   await throughToEnd(page, 'Prima frase.\nSeconda frase.');
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
-  await page.getByRole('button', { name: 'Invia il testo' }).click();
-  await expect(page.getByRole('button', { name: 'Inviato' })).toBeVisible();
+  await page.getByRole('button', { name: 'Condividi il testo' }).click();
+  await expect(page.getByRole('button', { name: 'Condiviso' })).toBeVisible();
   const shared = await page.evaluate(() => (window as unknown as { shared: { name: string; text: string }[] }).shared);
   expect(shared).toHaveLength(1);
-  expect(shared[0].name).toMatch(/^undurable-words-.*\.md$/);
+  expect(shared[0].name).toMatch(/^undurable-words-.*\.txt$/);
   expect(shared[0].text).toContain('Prima frase.\nSeconda frase.');
   expect(requests).toEqual([]);
 });
