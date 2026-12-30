@@ -462,6 +462,28 @@ test('M5: a linked Telegram bot receives the session as a .md document', async (
   expect(Object.keys(await readStore(page))).not.toContain('outbox');
 });
 
+test('M5: the about page explains how to link another device, before and after linking', async ({ page }) => {
+  await page.route('https://api.telegram.org/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"result":{}}', headers: { 'access-control-allow-origin': '*' } }),
+  );
+  const check = async () => {
+    const help = page.getByText(/scrivi \/mybots a @BotFather/);
+    await expect(help).toBeHidden();
+    await page.getByText('Vuoi usarlo anche su un altro dispositivo?').click();
+    await expect(help).toBeVisible();
+  };
+  await page.goto('/');
+  await tools(page);
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await check();
+  await page.reload();
+  await linkTelegram(page);
+  await tools(page);
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await check();
+  await page.locator('.archive').screenshot({ path: test.info().outputPath('devices.png') });
+});
+
 test('M5: offline, the session waits in the outbox and goes when back online', async ({ page }) => {
   let online = true;
   const docs: string[] = [];
