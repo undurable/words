@@ -10,7 +10,7 @@ Live at [words.undurable.com](https://words.undurable.com). The interface is in 
 
 - **Write.** No login, no menu, no setup. A dot at the bottom left opens the few options: session length (5, 10 or 20 minutes, or no limit), opening a `.md` or `.txt` of your own, full screen, and the ‘?’ page with language and theme.
 - **Stop when you like**, or when time is up. You can always ask for five more minutes.
-- **Keep the text, if you want it.** Copy it, download it as Markdown, or send it to another app where the device has a share sheet. Leaving the last page deletes it.
+- **Keep the text, if you want it.** Copy it, download it as Markdown, or share it with another app where the device has a share sheet. Leaving the last page deletes it.
 - **Telegram, optional.** Link a bot of your own from the ‘?’ page to send sessions to a chat. This also unlocks ‘Flusso di coscienza’ (‘Stream of consciousness’), a mode where nothing can be deleted and the text is sent by itself at the end.
 
 It is an installable web app and works offline after the first visit.
