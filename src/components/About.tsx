@@ -65,7 +65,6 @@ export function About({
         <div className="about-body">
           <h1 id="about-title">
             <span className="mark">Undurable Words</span>
-            <span className="tag">scripta volant</span>
           </h1>
           <div className="about-prefs">
             {onLocaleChange && (
@@ -90,7 +89,6 @@ export function About({
           {PARAGRAPHS.map((key) => (
             <p key={key}>{t(key)}</p>
           ))}
-          <p className="about-motto">{t('about.motto')}</p>
           {archive && <ArchiveSettings {...archive} />}
           <div>
             <button className="btn" type="button" onClick={() => setOpen(false)}>

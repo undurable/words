@@ -25,7 +25,7 @@ export default defineConfig({
       manifest: {
         name: 'Undurable Words',
         short_name: 'Words',
-        description: 'Scripta volant. Write the first sentence in seconds.',
+        description: 'Write the first sentence in seconds.',
         lang: 'it',
         start_url: '/',
         scope: '/',
