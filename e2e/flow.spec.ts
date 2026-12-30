@@ -649,3 +649,60 @@ test('M5: "Flusso di coscienza" refuses deleting, has no TimeUp and sends the te
   const { state } = (await readStore(page)) as { state: { settings: { getto?: boolean } } };
   expect(state.settings.getto).toBe(true);
 });
+
+async function openFile(page: Page, text: string) {
+  await tools(page);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^Apri un testo/ }).click()]);
+  await chooser.setFiles({ name: 'vecchio.md', mimeType: 'text/markdown', buffer: Buffer.from(text) });
+  await expect(page$(page)).toHaveValue(text);
+}
+
+test('M5: turning "Flusso di coscienza" on takes an opened text off the sheet, and off puts it back', async ({ page }) => {
+  const docs: string[] = [];
+  await page.route('https://api.telegram.org/**', async (route) => {
+    if (route.request().url().endsWith('/sendDocument')) docs.push(route.request().postDataBuffer()?.toString('utf8') ?? '');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await linkTelegram(page);
+  await openFile(page, 'Testo importato.');
+
+  const toggle = page.getByRole('button', { name: /^Flusso di coscienza/ });
+  await tools(page);
+  await toggle.click();
+  await expect(page.locator('.toast.on')).toHaveText('Qui si parte dal foglio bianco.');
+  await expect(page$(page)).toHaveValue('');
+  await expect(page.locator('.view')).toHaveText('');
+
+  await tools(page);
+  await toggle.click();
+  await expect(page$(page)).toHaveValue('Testo importato.');
+  await expect(page.locator('.view')).toHaveText('Testo importato.');
+  await expect(page.locator('.bar.on')).toHaveCount(0);
+
+  await tools(page);
+  await toggle.click();
+  await write(page, 'Solo questo.');
+  await expect(page$(page)).toHaveValue('Solo questo.');
+  await finishWriting(page);
+  await expect.poll(() => docs.length).toBe(1);
+  expect(docs[0]).toContain('Solo questo.');
+  expect(docs[0]).not.toContain('importato');
+});
+
+test('M5: linking a bot again with "Flusso di coscienza" still on also takes an opened text off the sheet', async ({ page }) => {
+  await page.route('https://api.telegram.org/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.goto('/');
+  await linkTelegram(page);
+  await tools(page);
+  await page.getByRole('button', { name: /^Flusso di coscienza/ }).click();
+  await tools(page);
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await page.getByRole('button', { name: 'Scollega' }).click();
+  await page.getByRole('button', { name: 'Torna al foglio' }).click();
+  await openFile(page, 'Testo importato.');
+  await linkTelegram(page);
+  await expect(page$(page)).toHaveValue('');
+});
