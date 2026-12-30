@@ -45,3 +45,7 @@ Cloudflare serves `dist/` as static files ([`wrangler.jsonc`](wrangler.jsonc)). 
 - [Specification](docs/undurable-words-coding-specs.md): principles, screens, data model and the decisions taken so far. Read it before changing anything.
 - [Prototype](docs/undurable-words.html): the single-file original.
 - [CLAUDE.md](CLAUDE.md): code map and working rules, written for coding agents and useful to people too.
+
+## License
+
+[MIT](LICENSE). The bundled Jost typeface has its own licence, the SIL Open Font License 1.1.

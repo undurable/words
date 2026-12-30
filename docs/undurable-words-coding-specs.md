@@ -26,7 +26,7 @@ Long-form manuscript management, revision tools, full-text export beyond the per
 
 - Mobile-first PWA, installable, fully offline, usable on desktop.
 - React + TypeScript + Vite. No backend in v1. Local-first storage in IndexedDB (`idb`). No telemetry, no network requests after load, with one opt-in exception: once the user links a Telegram bot (M5), sessions they send go to `api.telegram.org`, and nowhere else. While linking, the user's own presses (‘Avanti’, ‘Cerca la chat’) make read-only calls to the same host to check the token and find the chat.
-- Open source. Code and docs in English. UI strings in an i18n table, `it` default, `en` second.
+- Open source, under the MIT license. Code and docs in English. UI strings in an i18n table, `it` default, `en` second.
 
 ## 4. Screens and state machine
 
@@ -200,6 +200,7 @@ Accessibility: the writing textarea has an `aria-label`: ‘Scrivi qui.’ in or
 
 Decided:
 
+- 2026-12-30: the repository becomes public, under the MIT license.
 - 2026-12-30: turning ‘Flusso di coscienza’ on takes an opened text off the sheet (section 4), since the mode holds only typed text. It is set aside until the first keystroke, so turning the mode off again brings it back.
 - 2026-12-30: one bot on several devices is linked by hand on each one, and the about page explains how. No linking code or QR, no sync: the token gains no new way out of the device.
 - 2026-12-30: files sent to the linked Telegram bot carry the first words of the text in their name, at the user's request, to tell them apart in the chat (section 10, M5).
