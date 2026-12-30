@@ -122,7 +122,7 @@ Typography: **Jost** everywhere (Google Fonts, self-host in the build). Writing 
 
 Motion: only the progress line, the fading controls and the dissolve. With `prefers-reduced-motion`, disable transitions and make the dissolve instant.
 
-Accessibility: the writing textarea has an `aria-label` that says text can be deleted only from the end. Toasts use `aria-live=polite`. Visible focus state. Text contrast at least 4.5:1. Primary buttons at least 44 px tall.
+Accessibility: the writing textarea has an `aria-label`: ‘Scrivi qui.’ in ordinary sessions, ‘Scrivi qui. Si va solo avanti: non si cancella niente.’ in ‘Flusso di coscienza’ sessions (section 5). Toasts use `aria-live=polite`. Visible focus state. Text contrast at least 4.5:1. Primary buttons at least 44 px tall.
 
 ## 9. Copy (it, default)
 
