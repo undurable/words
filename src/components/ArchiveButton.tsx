@@ -31,7 +31,7 @@ export function ArchiveButton({
     timer.current = window.setTimeout(() => setState('idle'), FEEDBACK_MS);
   };
 
-  const label = { idle: 'archive.send', busy: 'archive.sending', sent: 'archive.sent', queued: 'archive.queued', config: 'archive.config' } as const;
+  const label = { idle: 'archive.send', busy: 'archive.sending', sent: 'archive.sent', queued: 'archive.queued', config: 'archive.config', failed: 'archive.failed' } as const;
   return (
     <button className="link" type="button" onClick={go} aria-live="polite">
       {t(label[state])}

@@ -510,6 +510,100 @@ test('M5: offline, the session waits in the outbox and goes when back online', a
   expect(docs[0]).toContain('Una frase da non perdere.');
 });
 
+/** Turns "Flusso di coscienza" on, writes and finishes: the text goes to Telegram by itself. */
+async function streamToEnd(page: Page, text: string) {
+  await tools(page);
+  const toggle = page.getByRole('button', { name: /^Flusso di coscienza/ });
+  if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+  await throughToEnd(page, text);
+}
+
+type Kept = { draft?: { text: string }; outbox?: { file: { content: string } }[] };
+
+test('M5: a text sent by itself is stored at once, even while an earlier send hangs', async ({ page }) => {
+  const docs: string[] = [];
+  let hang = true;
+  await page.route('https://api.telegram.org/**', async (route) => {
+    if (route.request().url().endsWith('/sendDocument')) {
+      if (hang) return; // Never answered.
+      docs.push(route.request().postDataBuffer()?.toString('utf8') ?? '');
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await linkTelegram(page);
+  await throughToEnd(page, 'Primo testo.');
+  await page.getByRole('button', { name: 'Invia a Telegram' }).click();
+  await expect(page.getByRole('button', { name: 'Invio…' })).toBeVisible();
+  await page.getByRole('button', { name: 'Fatto' }).click();
+
+  await streamToEnd(page, 'Secondo testo.');
+  await expect.poll(async () => ((await readStore(page)) as Kept).outbox?.map((i) => i.file.content).join('\n')).toContain('Secondo testo.');
+  expect(await readStore(page)).not.toHaveProperty('draft');
+
+  // The app closes before Telegram answers; the next launch sends both.
+  hang = false;
+  await page.reload();
+  await expect.poll(async () => Object.keys(await readStore(page))).toEqual(['state']);
+  expect(docs).toHaveLength(2);
+  expect(docs[0]).toContain('Primo testo.');
+  expect(docs[1]).toContain('Secondo testo.');
+});
+
+test('M5: when the outbox cannot be written, End says so and the draft stays until the text is safe', async ({ page }) => {
+  const docs: string[] = [];
+  await page.route('https://api.telegram.org/**', async (route) => {
+    if (route.request().url().endsWith('/sendDocument')) docs.push(route.request().postDataBuffer()?.toString('utf8') ?? '');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await linkTelegram(page);
+  const breakOutbox = () =>
+    page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      const w = window as unknown as { repair: () => void };
+      w.repair = () => void (IDBObjectStore.prototype.put = put);
+      IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+        if (key === 'outbox') throw new DOMException('Full', 'QuotaExceededError');
+        return put.call(this, value, key);
+      };
+    });
+  const failed = page.getByText(/Non sono riuscito a mettere il testo in coda/);
+
+  // Closing the app there: the whole text comes back, and is sent.
+  await breakOutbox();
+  await streamToEnd(page, 'Da non perdere.');
+  await expect(failed).toBeVisible();
+  expect(((await readStore(page)) as Kept).draft?.text).toBe('Da non perdere.');
+  await page.reload();
+  await page.getByRole('button', { name: 'Chiudi la sessione' }).click();
+  await expect(page.getByText('Il testo è partito per Telegram.')).toBeVisible();
+  await expect.poll(async () => Object.keys(await readStore(page))).toEqual(['state']);
+  expect(docs).toHaveLength(1);
+  expect(docs[0]).toContain('Da non perdere.');
+
+  // Trying again from End: once sent, no draft is left to send twice.
+  await page.getByRole('button', { name: 'Fatto' }).click();
+  await breakOutbox();
+  await streamToEnd(page, 'Riprovo.');
+  await expect(failed).toBeVisible();
+  await page.getByRole('button', { name: 'Invia a Telegram' }).click();
+  await expect(page.getByRole('button', { name: 'Non riuscito: riprova' })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { repair: () => void }).repair());
+  await page.getByRole('button', { name: 'Non riuscito: riprova' }).click();
+  await expect(page.getByText('Il testo è partito per Telegram.')).toBeVisible();
+  await expect.poll(async () => Object.keys(await readStore(page))).toEqual(['state']);
+  expect(docs).toHaveLength(2);
+
+  // Leaving End after the warning deletes the text, as always.
+  await page.getByRole('button', { name: 'Fatto' }).click();
+  await breakOutbox();
+  await streamToEnd(page, 'Lascio andare.');
+  await expect(failed).toBeVisible();
+  await page.getByRole('button', { name: 'Fatto' }).click();
+  await expect.poll(async () => Object.keys(await readStore(page))).toEqual(['state']);
+});
+
 test('M5: the app finds the chat by itself once the user writes to the bot', async ({ page }) => {
   const calls: string[] = [];
   const methods: string[] = [];

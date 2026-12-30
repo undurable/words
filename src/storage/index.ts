@@ -105,10 +105,35 @@ export async function loadOutbox(): Promise<OutboxItem[]> {
   return Array.isArray(value) ? value.filter(isOutboxItem) : [];
 }
 
-export async function saveOutbox(items: OutboxItem[]): Promise<void> {
-  const database = await db();
-  if (items.length === 0) await database.delete('kv', 'outbox');
-  else await database.put('kv', items, 'outbox');
+/**
+ * Changes the outbox in one transaction, so items added meanwhile are never
+ * overwritten. With `closing`, the same transaction deletes that session's
+ * draft: the text is always in the draft or in the outbox, never in neither.
+ * Resolves to the new outbox; if it rejects, nothing changed.
+ */
+export async function updateOutbox(change: (items: OutboxItem[]) => OutboxItem[], closing?: string): Promise<OutboxItem[]> {
+  const tx = (await db()).transaction('kv', 'readwrite');
+  // Awaited below; here only so that a failure is not also reported as unhandled.
+  tx.done.catch(() => {});
+  try {
+    const value = await tx.store.get('outbox');
+    const next = change(Array.isArray(value) ? value.filter(isOutboxItem) : []);
+    if (next.length === 0) await tx.store.delete('outbox');
+    else await tx.store.put(next, 'outbox');
+    if (closing !== undefined) {
+      const draft = (await tx.store.get('draft')) as Draft | undefined;
+      if (draft?.id === closing) await tx.store.delete('draft');
+    }
+    await tx.done;
+    return next;
+  } catch (e) {
+    try {
+      tx.abort();
+    } catch {
+      // Already aborted.
+    }
+    throw e;
+  }
 }
 
 /** Dev reset: forget everything. */

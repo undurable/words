@@ -35,6 +35,16 @@ export async function flush(items: OutboxItem[], send: (item: OutboxItem) => Pro
   return { remaining: [], sent, blocked: null };
 }
 
+/**
+ * The outbox after a flush of `flushed` left `remaining`: what was sent goes,
+ * failed attempts are counted, and items queued meanwhile stay.
+ */
+export function settle(current: OutboxItem[], flushed: OutboxItem[], remaining: OutboxItem[]): OutboxItem[] {
+  const left = new Map(remaining.map((i) => [i.id, i]));
+  const sent = new Set(flushed.filter((i) => !left.has(i.id)).map((i) => i.id));
+  return current.filter((i) => !sent.has(i.id)).map((i) => left.get(i.id) ?? i);
+}
+
 export function isOutboxItem(value: unknown): value is OutboxItem {
   const v = value as OutboxItem;
   return (
