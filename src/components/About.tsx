@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, type ComponentProps } from 'react';
 import { ArchiveSettings } from './ArchiveSettings';
 import { useI18n } from '../i18n/context';
 import { Icon } from './Icon';
@@ -19,18 +19,26 @@ const THEMES = [
   { theme: 'dark', key: 'about.themeDark' },
 ] as const satisfies readonly { theme: Theme | null; key: string }[];
 
+/** Where the page opens: at its top, or at the Telegram link, for "Flusso di coscienza". */
+export type AboutAt = 'top' | 'archive';
+
 /**
  * A quiet "?" that opens a page about the project, over the sheet. It is a
  * modal dialog: the session underneath is untouched, and Esc closes it.
  * Linking the Telegram archive (M5) lives here too.
  */
 export function About({
+  at,
+  onOpen,
   onClose,
   onLocaleChange,
   theme = null,
   onThemeChange,
   archive,
 }: {
+  /** null: closed. */
+  at: AboutAt | null;
+  onOpen: () => void;
   onClose: () => void;
   onLocaleChange?: (locale: Locale) => void;
   theme?: Theme | null;
@@ -38,29 +46,32 @@ export function About({
   archive?: ComponentProps<typeof ArchiveSettings>;
 }) {
   const { t, locale } = useI18n();
-  const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
-  }, [open]);
+    if (at && !el.open) {
+      el.showModal();
+      if (at === 'archive') {
+        const section = el.querySelector<HTMLElement>('.archive');
+        section?.focus({ preventScroll: true });
+        section?.scrollIntoView();
+      }
+    }
+    if (!at && el.open) el.close();
+  }, [at]);
 
   return (
     <>
-      <button className="icon" type="button" aria-label={t('about.open')} title={t('about.open')} onClick={() => setOpen(true)}>
+      <button className="icon" type="button" aria-label={t('about.open')} title={t('about.open')} onClick={onOpen}>
         <Icon name="about" />
       </button>
       <dialog
         ref={dialog}
         className="about"
         aria-labelledby="about-title"
-        onClose={() => {
-          setOpen(false);
-          onClose();
-        }}
+        onClose={onClose}
       >
         <div className="about-body">
           <h1 id="about-title">
@@ -89,9 +100,9 @@ export function About({
           {PARAGRAPHS.map((key) => (
             <p key={key}>{t(key)}</p>
           ))}
-          {archive && <ArchiveSettings {...archive} />}
+          {archive && <ArchiveSettings {...archive} forGetto={at === 'archive'} />}
           <div>
-            <button className="btn" type="button" onClick={() => setOpen(false)}>
+            <button className="btn" type="button" onClick={() => dialog.current?.close()}>
               {t('about.close')}
             </button>
           </div>

@@ -23,6 +23,8 @@ type Props = {
   /** Sends a test message; the link is kept only if it arrives. */
   onLink: (config: TelegramConfig) => Promise<LinkResult>;
   onUnlink: () => void;
+  /** Opened from the "Flusso di coscienza" icon: says why a bot is needed. */
+  forGetto?: boolean;
 };
 
 /** Worth trying again later: no network, rate limit, Telegram down. */
@@ -34,7 +36,7 @@ const passing = (a: ApiAnswer) => a.status === 'network' || a.status === 429 || 
  * bot, and the app finds the chat (getUpdates). Typing the chat stays possible.
  * Every request here is to api.telegram.org, and only on the user's press.
  */
-export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
+export function ArchiveSettings({ config, pending, onLink, onUnlink, forGetto = false }: Props) {
   const { t } = useI18n();
   const [token, setToken] = useState('');
   const [bot, setBot] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
   const picked = chats?.find((c) => c.id === chosen);
 
   return (
-    <section className="invite archive" aria-label={t('archive.title')}>
+    <section className="invite archive" aria-label={t('archive.title')} tabIndex={-1}>
       <p>{t('archive.title')}</p>
       {config ? (
         <>
@@ -129,6 +131,7 @@ export function ArchiveSettings({ config, pending, onLink, onUnlink }: Props) {
         </>
       ) : (
         <>
+          {forGetto && <p>{`${t('getto.label')}: ${t('getto.needsBot')}.`}</p>}
           <p className="steps">{t('archive.intro')}</p>
           <ol className="archive-steps">
             <li>{t('archive.step1')}</li>
