@@ -12,7 +12,7 @@ import { guardReducer, initialGuard } from '../lib/guard';
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, importedText } from '../lib/importText';
 import { Icon } from '../components/Icon';
 import type { StringKey } from '../i18n/strings';
-import { About } from '../components/About';
+import { About, type AboutAt } from '../components/About';
 import { ArchiveSettings } from '../components/ArchiveSettings';
 import { Lines, type Cursor } from '../components/Markdown';
 import { fadeMarkdown } from '../lib/markdown';
@@ -33,7 +33,7 @@ type Props = {
   onDraft: (draft: Draft) => void;
   /** Sends to the linked archive (M5); absent when no archive is linked. */
   onArchive?: (file: SessionFile) => Promise<ArchiveResult>;
-  /** "Flusso di coscienza" can be chosen (a bot is linked), and whether it is on. */
+  /** "Flusso di coscienza" can be turned on (a bot is linked), and whether it is on. */
   gettoAvailable?: boolean;
   getto?: boolean;
   onGettoChange?: (on: boolean) => void;
@@ -73,6 +73,8 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
   const [toast, setToast] = useState<string | null>(null);
   /** The icons behind the dot, bottom left, are shown. */
   const [tools, setTools] = useState(false);
+  /** The about page is open, and where. */
+  const [about, setAbout] = useState<AboutAt | null>(null);
   const [focused, setFocused] = useState(false);
   /** Caret and selection in the text (ordinary sessions; "Flusso di coscienza" stays at the end). */
   const [cursor, setCursor] = useState<Cursor>({ start: 0, end: 0, focus: 0 });
@@ -691,7 +693,20 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
             <i />
           </button>
           <div className="icons" id="tools" inert={!tools}>
-            {!started && <About onClose={focusPage} onLocaleChange={onLocaleChange} theme={theme} onThemeChange={onThemeChange} archive={archive} />}
+            {!started && (
+              <About
+                at={about}
+                onOpen={() => setAbout('top')}
+                onClose={() => {
+                  setAbout(null);
+                  focusPage();
+                }}
+                onLocaleChange={onLocaleChange}
+                theme={theme}
+                onThemeChange={onThemeChange}
+                archive={archive}
+              />
+            )}
             {!started && (
               <DurationPicker
                 value={duration}
@@ -702,9 +717,10 @@ export function Write({ sessionId, defaultDurationSec, onDurationChange, onFinis
                 }}
               />
             )}
-            {!started && gettoAvailable && onGettoChange && (
+            {!started && onGettoChange && (
               <GettoToggle
                 on={getto}
+                onNeedsBot={gettoAvailable ? undefined : () => setAbout('archive')}
                 onChange={(on) => {
                   onGettoChange(on);
                   focusPage();

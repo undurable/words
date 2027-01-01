@@ -72,9 +72,10 @@ test('1. first run is a blank sheet, focused, with a dot as the only control, wh
   expect((await page.locator('#root').innerText()).trim()).toBe('');
   await tools(page);
   await expect(page.locator('.dot')).toHaveAccessibleName('Nascondi i comandi');
-  await expect(page.locator('#root button:visible')).toHaveText(['', '', '', '', '']);
+  await expect(page.locator('#root button:visible')).toHaveText(['', '', '', '', '', '']);
   await expect(page.getByRole('button', { name: "Che cos'è Undurable Words" })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Durata della sessione: 10 min' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Flusso di coscienza/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apri un testo (.md o .txt)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Schermo intero' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -437,7 +438,7 @@ async function linkTelegram(page: Page) {
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByText('Preferisci scrivere la chat a mano?').click();
   await page.getByLabel(/Chat o canale/).fill('-1001234567890');
-  await page.getByRole('button', { name: 'Collega' }).click();
+  await page.getByRole('button', { name: 'Collega', exact: true }).click();
   await expect(page.getByText('Collegato a -1001234567890.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Torna al foglio' }).click();
   await expect(page$(page)).toBeFocused();
@@ -643,7 +644,7 @@ test('M5: the app finds the chat by itself once the user writes to the bot', asy
   await page.getByRole('button', { name: 'Cerca la chat' }).click();
   await expect(page.getByRole('radio', { name: 'Archivio · canale' })).toBeChecked();
   await page.getByRole('radio', { name: 'Ada · chat con il bot' }).check();
-  await page.getByRole('button', { name: 'Collega' }).click();
+  await page.getByRole('button', { name: 'Collega', exact: true }).click();
   await expect(page.getByText('Collegato a Ada.', { exact: false })).toBeVisible();
   expect(calls).toEqual(['getMe', 'getUpdates', 'getUpdates', 'sendMessage']);
   // Reads are plain GETs: an empty multipart POST is refused by Telegram (400).
@@ -681,7 +682,7 @@ test('M5: a refused test message says what to fix', async ({ page }) => {
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByText('Preferisci scrivere la chat a mano?').click();
   await page.getByLabel(/Chat o canale/).fill('@mio_nome');
-  await page.getByRole('button', { name: 'Collega' }).click();
+  await page.getByRole('button', { name: 'Collega', exact: true }).click();
   await expect(page.getByText(/Telegram non trova questa chat/)).toBeVisible();
 });
 
@@ -695,10 +696,35 @@ test('M5: a refused token is not linked', async ({ page }) => {
   await page.getByLabel('Token del bot').fill(TOKEN);
   await page.getByText('Preferisci scrivere la chat a mano?').click();
   await page.getByLabel(/Chat o canale/).fill('@mio_archivio');
-  await page.getByRole('button', { name: 'Collega' }).click();
+  await page.getByRole('button', { name: 'Collega', exact: true }).click();
   await expect(page.getByText(/Telegram non riconosce questo token/)).toBeVisible();
   const { state } = (await readStore(page)) as { state?: { settings: { telegram?: unknown } } };
   expect(state?.settings.telegram).toBeUndefined();
+});
+
+test('M5: without a linked bot, the "Flusso di coscienza" icon opens the linking instructions', async ({ page }) => {
+  await page.goto('/');
+  await tools(page);
+  const icon = page.getByRole('button', { name: 'Flusso di coscienza: per attivarlo, collega prima un bot Telegram' });
+  await icon.click();
+  const archive = page.getByRole('region', { name: 'Archivio su Telegram' });
+  await expect(archive).toBeFocused();
+  await expect(archive.getByText('Archivio su Telegram', { exact: true })).toBeInViewport();
+  await expect(archive.getByText('Flusso di coscienza: per attivarlo, collega prima un bot Telegram.')).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('needs-bot.png') });
+
+  // Back on the sheet the mode is still off, and "?" opens the page at its top.
+  await page.keyboard.press('Escape');
+  await expect(page$(page)).toBeFocused();
+  await expect(icon).not.toHaveAttribute('aria-pressed');
+  await page.getByRole('button', { name: "Che cos'è Undurable Words" }).click();
+  await expect(page.locator('#about-title')).toBeInViewport();
+  await expect(archive.getByText('Flusso di coscienza: per attivarlo')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Torna al foglio' }).click();
+
+  await write(page, 'Si cancella.');
+  await page.keyboard.press('Backspace');
+  await expect(page$(page)).toHaveValue('Si cancella');
 });
 
 test('M5: "Flusso di coscienza" refuses deleting, has no TimeUp and sends the text at time-up', async ({ page }) => {
@@ -709,8 +735,6 @@ test('M5: "Flusso di coscienza" refuses deleting, has no TimeUp and sends the te
   });
   await page.clock.install();
   await page.goto('/');
-  // Without a linked bot there is no "Flusso di coscienza".
-  await expect(page.getByRole('button', { name: /^Flusso di coscienza/ })).toHaveCount(0);
   await linkTelegram(page);
 
   const toggle = page.getByRole('button', { name: /^Flusso di coscienza/ });
